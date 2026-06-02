@@ -1,0 +1,76 @@
+PROJECT: Table Theory Website
+SCOPE: Build the FRONT-END only (premium, modern design, Apple-clean principles)
+
+-----------------------------------
+BUSINESS MODEL
+-----------------------------------
+- Table Theory is a daily fixed-meal delivery service.
+- Each day has ONE fixed meal (no variety).
+- Customers can view today’s meal and tomorrow’s meal only.
+- Customers choose which day they want to eat.
+- Special/custom orders are NOT handled online → customers must call directly.
+- Payments:
+    * Cash on Delivery (COD) → allowed only for single orders.
+    * Prepayment via Airtel Money or MTN Mobile Money → allows multiple orders.
+        - Merchant code provided.
+        - Customer enters order number as payment reference.
+- Delivery:
+    * Customers enter their delivery location when placing an order.
+- Customer Experience:
+    * Simple, clean design.
+    * Easy order journey.
+    * Feedback system for rating meals.
+    * Discount codes and promotions available.
+    * Future feature: WhatsApp alerts for order confirmation/delivery.
+
+-----------------------------------
+DESIGN FLOW
+-----------------------------------
+- Background: Admin sets either a solid color or background image.
+- Centerpiece: In the middle of the page, show a large image of the plate/serving of the day.
+    * When clicked, the image expands (modal/zoom) to show meal details (ingredients, price, availability).
+- Horizontal scroll (carousel): Users swipe left/right to view tomorrow’s fixed meal.
+- Vertical scroll: Scrolling down reveals company details (about us, contact info, mission).
+- Animations: Smooth loading animations when menus/orders are fetched.
+- Dark Mode Toggle: Clean switch for users.
+- Responsive: Optimized for mobile and desktop.
+- Apple-style clean design: minimalist, elegant, premium.
+
+-----------------------------------
+ORDER JOURNEY
+-----------------------------------
+1. Customer lands on homepage → sees today’s fixed meal in center.
+2. Customer scrolls horizontally → sees tomorrow’s fixed meal.
+3. Customer clicks meal image → modal expands with details.
+4. Customer chooses to order:
+    - COD → single order only.
+    - Prepayment → multiple orders allowed.
+5. Customer enters delivery location.
+6. Order confirmation screen shows payment instructions + order status.
+7. Customer can leave feedback (rating system: stars/emojis).
+8. Customer can apply discount codes/promotions if available.
+
+-----------------------------------
+BACKEND FUNCTIONS (ADMIN & STAFF)
+-----------------------------------
+- Upload daily meal image + details.
+- Manage orders: view, confirm, cancel, stop new orders.
+- Create staff accounts for customer care (order follow-up, tracking).
+- View customer profiles:
+    * Identify new vs. repeat customers.
+    * Track order history.
+- Analytics dashboard:
+    * Daily/weekly sales.
+    * Popular meals.
+    * Payment method breakdown.
+    * Customer retention stats.
+- Manage discount codes & promotions.
+- View customer feedback ratings.
+
+-----------------------------------
+EXTRA FEATURES
+-----------------------------------
+- Smart Recommendations: Highlight "Most Popular Meal This Week."
+- WhatsApp Alerts (future): Notify customers when order is confirmed/delivered.
+- Elegant Loading Animations: Smooth transitions for menus/orders.
+- Scalable Design: Ability to add navigation menus later (e.g., past meals, loyalty program).
