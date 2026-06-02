@@ -1,1 +1,53 @@
-node_modules
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+.output/
+.vinxi/
+.nitro/
+
+# TanStack / Vite caches (keep src/routeTree.gen.ts — generated but required for CI)
+.tanstack/
+
+# Lovable local tooling
+.loveable/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Wrangler / Cloudflare
+.wrangler/
+.dev.vars
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Test / coverage
+coverage/
+*.local
+
+# Optional: use bun.lock OR package-lock.json, not both in repo
+# Uncomment if you standardize on Bun only:
+# package-lock.json

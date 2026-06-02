@@ -13,8 +13,8 @@ export function MealPlate({
 }) {
   return (
     <div
-      className={`w-full max-w-[min(85vw,480px)] shrink-0 transition-all duration-700 ${
-        active ? "opacity-100" : "opacity-90"
+      className={`w-full max-w-[min(72vw,420px)] sm:max-w-[min(68vw,440px)] md:max-w-[480px] shrink-0 transition-all duration-700 ${
+        active ? "opacity-100 scale-100" : "opacity-45 scale-[0.92]"
       }`}
     >
       <button

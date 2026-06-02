@@ -47,16 +47,24 @@ export function MealCarousel({ meals, activeIdx, onActiveChange, onMealClick }: 
   };
 
   return (
-    <div className="w-full">
+    <div className="w-full -mx-6 sm:mx-0">
       <Carousel
         setApi={setApi}
-        opts={{ align: "center", loop: false, dragFree: false }}
+        opts={{
+          align: "center",
+          loop: false,
+          dragFree: false,
+          containScroll: "trimSnaps",
+        }}
         className="w-full"
       >
-        <CarouselContent className="ml-0">
+        <CarouselContent className="-ml-3 md:-ml-4">
           {meals.map((m, i) => (
-            <CarouselItem key={m.id} className="basis-full pl-0">
-              <div className="flex justify-center px-4">
+            <CarouselItem
+              key={m.id}
+              className="basis-[82%] sm:basis-[72%] md:basis-[62%] lg:basis-[56%] pl-3 md:pl-4"
+            >
+              <div className="flex justify-center">
                 <MealPlate
                   meal={m}
                   active={i === activeIdx}

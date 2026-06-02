@@ -68,7 +68,7 @@ function Index() {
               )}
             </div>
 
-            <div className="w-full max-w-3xl mx-auto relative">
+            <div className="w-full max-w-screen-xl mx-auto relative">
               <MealCarousel
                 meals={meals}
                 activeIdx={activeIdx}
