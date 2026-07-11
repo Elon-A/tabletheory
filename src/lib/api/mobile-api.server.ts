@@ -1,0 +1,255 @@
+import { authenticateStaff } from "../services/staff.server";
+import { authenticateCustomer } from "../services/customer-account.server";
+import {
+  assignRiderToOrder,
+  getCustomerOrderTracking,
+  getDeliveryOrderById,
+  issueApiToken,
+  listCustomerOrders,
+  listRiderBoard,
+  markOrderPickedUp,
+  resolveApiToken,
+  riderAcceptOrder,
+  riderMarkDelivered,
+  toTrackingPayload,
+  updateRiderLocation,
+} from "../services/delivery.server";
+import { queryOne } from "../db.server";
+import type { RowDataPacket } from "mysql2";
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "Authorization, Content-Type",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+    },
+  });
+}
+
+function bearer(request: Request) {
+  const h = request.headers.get("authorization") || "";
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m?.[1]?.trim() || null;
+}
+
+async function readBody(request: Request) {
+  try {
+    return (await request.json()) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+async function requireStaffToken(request: Request, roles?: string[]) {
+  const token = bearer(request);
+  if (!token) return null;
+  const resolved = await resolveApiToken(token);
+  if (!resolved || resolved.subjectType !== "staff") return null;
+  const row = await queryOne<RowDataPacket & { id: number; role: string; name: string; active: number }>(
+    `SELECT id, role, name, active FROM staff_users WHERE id = :id`,
+    { id: resolved.subjectId },
+  );
+  if (!row || !row.active) return null;
+  if (roles && !roles.includes(row.role) && row.role !== "admin" && row.role !== "manager") {
+    return null;
+  }
+  return { id: row.id, role: row.role, name: row.name };
+}
+
+async function requireCustomerToken(request: Request) {
+  const token = bearer(request);
+  if (!token) return null;
+  const resolved = await resolveApiToken(token);
+  if (!resolved || resolved.subjectType !== "customer") return null;
+  return { id: resolved.subjectId };
+}
+
+/**
+ * Mobile / third-party REST surface under /api/v1/*
+ * Handled from server.ts before the TanStack Start app.
+ */
+export async function handleMobileApi(request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith("/api/v1")) return null;
+
+  if (request.method === "OPTIONS") {
+    return json({ ok: true });
+  }
+
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  try {
+    // POST /api/v1/auth/staff-login { email, password }
+    if (path === "/api/v1/auth/staff-login" && request.method === "POST") {
+      const body = await readBody(request);
+      const email = String(body.email ?? "");
+      const password = String(body.password ?? "");
+      const user = await authenticateStaff(email, password);
+      if (!user) return json({ error: "Invalid email or password." }, 401);
+      const issued = await issueApiToken({
+        subjectType: "staff",
+        subjectId: user.id,
+        label: "mobile-staff",
+      });
+      return json({
+        token: issued.token,
+        user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      });
+    }
+
+    // POST /api/v1/auth/customer-login { identifier, password }
+    if (path === "/api/v1/auth/customer-login" && request.method === "POST") {
+      const body = await readBody(request);
+      const identifier = String(body.identifier ?? "");
+      const password = String(body.password ?? "");
+      const user = await authenticateCustomer(identifier, password);
+      if (!user) return json({ error: "Invalid phone/email or password." }, 401);
+      const issued = await issueApiToken({
+        subjectType: "customer",
+        subjectId: user.customerId,
+        label: "mobile-customer",
+      });
+      return json({
+        token: issued.token,
+        user: {
+          id: user.customerId,
+          name: user.name,
+          phone: user.phone,
+          email: user.email,
+        },
+      });
+    }
+
+    // GET /api/v1/rider/board
+    if (path === "/api/v1/rider/board" && request.method === "GET") {
+      const staff = await requireStaffToken(request, ["rider"]);
+      if (!staff) return json({ error: "Unauthorized" }, 401);
+      const board = await listRiderBoard(staff.id);
+      return json({
+        available: board.available.map(toTrackingPayload),
+        active: board.active.map(toTrackingPayload),
+        recent: board.recent.map(toTrackingPayload),
+      });
+    }
+
+    // POST /api/v1/rider/orders/:id/accept
+    {
+      const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/accept$/);
+      if (m && request.method === "POST") {
+        const staff = await requireStaffToken(request, ["rider"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const order = await riderAcceptOrder(Number(m[1]), staff.id);
+        return json({ order: order ? toTrackingPayload(order) : null });
+      }
+    }
+
+    // POST /api/v1/rider/orders/:id/pickup
+    {
+      const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/pickup$/);
+      if (m && request.method === "POST") {
+        const staff = await requireStaffToken(request, ["rider"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const order = await markOrderPickedUp(Number(m[1]), { riderId: staff.id });
+        return json({ order: order ? toTrackingPayload(order) : null });
+      }
+    }
+
+    // POST /api/v1/rider/orders/:id/location { lat, lng }
+    {
+      const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/location$/);
+      if (m && request.method === "POST") {
+        const staff = await requireStaffToken(request, ["rider"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const body = await readBody(request);
+        const order = await updateRiderLocation(
+          Number(m[1]),
+          staff.id,
+          Number(body.lat),
+          Number(body.lng),
+        );
+        return json({ order: order ? toTrackingPayload(order) : null });
+      }
+    }
+
+    // POST /api/v1/rider/orders/:id/deliver
+    {
+      const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/deliver$/);
+      if (m && request.method === "POST") {
+        const staff = await requireStaffToken(request, ["rider"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const order = await riderMarkDelivered(Number(m[1]), staff.id);
+        return json({ order: order ? toTrackingPayload(order) : null });
+      }
+    }
+
+    // GET /api/v1/customer/orders
+    if (path === "/api/v1/customer/orders" && request.method === "GET") {
+      const customer = await requireCustomerToken(request);
+      if (!customer) return json({ error: "Unauthorized" }, 401);
+      const orders = await listCustomerOrders(customer.id);
+      return json({ orders: orders.map(toTrackingPayload) });
+    }
+
+    // GET /api/v1/customer/orders/:orderNo
+    {
+      const m = path.match(/^\/api\/v1\/customer\/orders\/([^/]+)$/);
+      if (m && request.method === "GET") {
+        const customer = await requireCustomerToken(request);
+        if (!customer) return json({ error: "Unauthorized" }, 401);
+        const order = await getCustomerOrderTracking(customer.id, decodeURIComponent(m[1]!));
+        return json({ order: toTrackingPayload(order) });
+      }
+    }
+
+    // Staff assign (for ops apps)
+    // POST /api/v1/ops/orders/:id/assign { riderId }
+    {
+      const m = path.match(/^\/api\/v1\/ops\/orders\/(\d+)\/assign$/);
+      if (m && request.method === "POST") {
+        const staff = await requireStaffToken(request, ["staff", "kitchen", "manager", "admin"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const body = await readBody(request);
+        const order = await assignRiderToOrder(Number(m[1]), Number(body.riderId));
+        return json({ order: order ? toTrackingPayload(order) : null });
+      }
+    }
+
+    // POST /api/v1/ops/orders/:id/handoff — kitchen hands to rider
+    {
+      const m = path.match(/^\/api\/v1\/ops\/orders\/(\d+)\/handoff$/);
+      if (m && request.method === "POST") {
+        const staff = await requireStaffToken(request, ["staff", "kitchen", "manager", "admin"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const order = await markOrderPickedUp(Number(m[1]), { staffId: staff.id });
+        return json({ order: order ? toTrackingPayload(order) : null });
+      }
+    }
+
+    // GET /api/v1/health
+    if (path === "/api/v1/health" && request.method === "GET") {
+      return json({ ok: true, service: "table-theory", version: "1" });
+    }
+
+    // GET single order for rider by id
+    {
+      const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)$/);
+      if (m && request.method === "GET") {
+        const staff = await requireStaffToken(request, ["rider"]);
+        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const order = await getDeliveryOrderById(Number(m[1]));
+        if (!order || (order.riderId && order.riderId !== staff.id && order.status !== "confirmed")) {
+          return json({ error: "Not found" }, 404);
+        }
+        return json({ order: toTrackingPayload(order) });
+      }
+    }
+
+    return json({ error: "Not found", path }, 404);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Server error";
+    return json({ error: message }, 400);
+  }
+}

@@ -1,13 +1,17 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { getPortalRole } from "@/lib/portal-auth";
+import { getCurrentUser } from "@/lib/api/backend.functions";
 
 export const Route = createFileRoute("/staff")({
-  beforeLoad: () => {
-    if (typeof window === "undefined") return;
-    const role = getPortalRole();
-    if (role !== "staff" && role !== "admin") {
+  beforeLoad: async () => {
+    const user = await getCurrentUser();
+    if (!user) {
       throw redirect({ to: "/portal" });
     }
+    // Admins may also open the staff desk
+    if (user.portalRole !== "staff" && user.portalRole !== "admin") {
+      throw redirect({ to: "/portal" });
+    }
+    return { user };
   },
   component: () => <Outlet />,
 });

@@ -1,14 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/table-theory/site-nav";
 import { MealCarousel } from "@/components/table-theory/meal-carousel";
 import { MealModal } from "@/components/table-theory/meal-modal";
 import { OrderSheet } from "@/components/table-theory/order-sheet";
 import { FeedbackBlock } from "@/components/table-theory/feedback-block";
-import { meals, type Meal } from "@/lib/meals";
+import { type Meal } from "@/lib/meals";
 import { posts } from "@/lib/posts";
+import { confirmFlutterwavePayment, fetchPublicMeals } from "@/lib/api/backend.functions";
+import { toUiMeal, moneyLabel } from "@/lib/meal-adapter";
+import type { AppSettings } from "@/lib/types";
 import { ArrowRight, Clock, Leaf, Recycle, Star } from "lucide-react";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -21,16 +25,104 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
+  loader: async () => {
+    try {
+      return await fetchPublicMeals();
+    } catch {
+      return null;
+    }
+  },
   component: Index,
 });
 
 function Index() {
+  const data = Route.useLoaderData();
+  const settings: AppSettings = data?.settings ?? {
+    currencyCode: "UGX",
+    currencySymbol: "USh",
+    currencyDecimals: 0,
+    acceptingOrders: true,
+    merchantCode: "MTN: *165*3# • Code 247813",
+    kitchenPhone: "+256 700 000 000",
+    whatsappPhone: "+256 700 000 000",
+    siteName: "Table Theory",
+    codMaxQuantity: 1,
+    requireCallForCodNew: true,
+    notifyWhatsappEnabled: false,
+    notifyEmailEnabled: false,
+    notifyOnNewOrder: true,
+    notifyCustomerWhatsapp: true,
+    notifyTeamWhatsapp: true,
+    notifyTeamEmail: true,
+    whatsappMode: "webhook",
+    whatsappWebhookUrl: "",
+    whatsappApiToken: "",
+    emailMode: "webhook",
+    emailWebhookUrl: "",
+    emailFrom: "orders@tabletheory.com",
+    teamNotifyEmail: "",
+    teamNotifyWhatsapp: "",
+    whatsappTemplateCustomer: "",
+    whatsappTemplateTeam: "",
+    emailTemplateSubject: "",
+    emailTemplateBody: "",
+    flutterwaveEnabled: false,
+    flutterwavePublicKey: "",
+    flutterwaveSecretConfigured: false,
+    googleAuthEnabled: false,
+    googleClientId: "",
+    googleSecretConfigured: false,
+    googleAuthReady: false,
+    facebookAuthEnabled: false,
+    instagramAuthEnabled: false,
+    facebookAppId: "",
+    facebookSecretConfigured: false,
+    facebookAuthReady: false,
+    instagramAuthReady: false,
+    googleMapsBrowserKey: "",
+  };
+  const meals: Meal[] = useMemo(() => {
+    if (data?.meals?.length) return data.meals.map((m) => toUiMeal(m, settings));
+    return [];
+  }, [data, settings]);
+
   const [activeIdx, setActiveIdx] = useState(0);
   const [modalMeal, setModalMeal] = useState<Meal | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetMode, setSheetMode] = useState<"daily" | "catering">("daily");
-  const [initialMealId, setInitialMealId] = useState<string>(meals[0].id);
+  const [initialMealId, setInitialMealId] = useState<string>(meals[0]?.id ?? "1");
   const today = meals[0];
+  const active = meals[activeIdx] ?? today;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const transactionId = params.get("transaction_id");
+    const txRef = params.get("tx_ref") || params.get("paid");
+    const status = params.get("status");
+    const cancelled = params.get("cancelled");
+    if (cancelled) {
+      toast.message(`Online payment cancelled for ${cancelled}.`);
+      window.history.replaceState({}, "", "/");
+      return;
+    }
+    if (transactionId && status && status.toLowerCase() !== "cancelled") {
+      confirmFlutterwavePayment({
+        data: {
+          transactionId,
+          txRef: txRef || undefined,
+        },
+      })
+        .then((r) => toast.success(`Payment confirmed for order ${r.orderNo}.`))
+        .catch((e) =>
+          toast.error(e instanceof Error ? e.message : "Could not confirm Flutterwave payment."),
+        )
+        .finally(() => window.history.replaceState({}, "", "/"));
+    } else if (params.get("paid") && status?.toLowerCase() === "cancelled") {
+      toast.message(`Payment cancelled for ${params.get("paid")}.`);
+      window.history.replaceState({}, "", "/");
+    }
+  }, []);
 
   const openOrder = (mealId: string) => {
     setInitialMealId(mealId);
@@ -43,6 +135,17 @@ function Index() {
     setSheetMode("catering");
     setSheetOpen(true);
   };
+
+  if (!today) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center">
+        <p className="font-display text-2xl font-medium">No plates scheduled yet</p>
+        <p className="text-sm text-muted-foreground max-w-md">
+          Upcoming daily meals will appear here once the kitchen publishes them in the admin desk.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div id="top" className="min-h-screen bg-background text-foreground">
@@ -63,7 +166,8 @@ function Index() {
                 <div className="mt-6 inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
                   <span className="size-1.5 rounded-full bg-emerald-500" />
                   <Star className="size-3 fill-foreground stroke-none" />
-                  Most Popular This Week · {today.rating?.score}/5
+                  Most Popular This Week
+                  {today.rating ? ` · ${today.rating.score}/5` : ""}
                 </div>
               )}
             </div>
@@ -77,18 +181,18 @@ function Index() {
               />
 
               <p className="text-center text-[11px] text-muted-foreground mt-4 uppercase tracking-widest">
-                Swipe or use arrows — meals through Friday
+                Swipe or use arrows — meals through the week
               </p>
 
               <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button
-                  onClick={() => openOrder(meals[activeIdx].id)}
+                  onClick={() => openOrder(active.id)}
                   className="px-7 py-3.5 bg-primary text-primary-foreground rounded-full text-sm font-medium hover:opacity-90 transition-opacity"
                 >
-                  Reserve {meals[activeIdx].dayLabel.split(" · ").pop()} — ${meals[activeIdx].price.toFixed(2)}
+                  Reserve {active.dayLabel.split(" · ").pop()} — {moneyLabel(active.price, settings)}
                 </button>
                 <button
-                  onClick={() => setModalMeal(meals[activeIdx])}
+                  onClick={() => setModalMeal(active)}
                   className="px-7 py-3.5 rounded-full ring-1 ring-hairline text-sm font-medium hover:ring-foreground/20 transition-all"
                 >
                   View ingredients
@@ -109,7 +213,7 @@ function Index() {
                 Hosting more than yourself? We cater offices, launches, and private dinners.
               </h2>
               <p className="text-muted-foreground leading-relaxed mt-5 max-w-[48ch]">
-                Tight, considered menus for 5 to 500 guests. The kitchen brings the dish — and
+                Tight, considered menus for 10 to 500 guests. The kitchen brings the dish — and
                 finishes it in your room.
               </p>
             </div>
@@ -225,8 +329,8 @@ function Index() {
               </h2>
             </div>
             <div className="space-y-6">
-              <ContactRow k="Kitchen Line" v="+256 700 000 000" />
-              <ContactRow k="WhatsApp" v="+256 700 000 000" />
+              <ContactRow k="Kitchen Line" v={settings.kitchenPhone} />
+              <ContactRow k="WhatsApp" v={settings.whatsappPhone} />
               <ContactRow k="Hours" v="Tue – Sun · 10:00 – 21:00" />
               <ContactRow k="Address" v="14 Acacia Avenue, Kololo, Kampala" />
             </div>
@@ -277,6 +381,8 @@ function Index() {
         onOpenChange={setSheetOpen}
         initialMealId={initialMealId}
         initialMode={sheetMode}
+        meals={meals}
+        settings={settings}
       />
       <Toaster position="top-center" />
     </div>

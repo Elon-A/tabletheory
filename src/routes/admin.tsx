@@ -1,12 +1,13 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { getPortalRole } from "@/lib/portal-auth";
+import { getCurrentUser } from "@/lib/api/backend.functions";
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: () => {
-    if (typeof window === "undefined") return;
-    if (getPortalRole() !== "admin") {
+  beforeLoad: async () => {
+    const user = await getCurrentUser();
+    if (!user || user.portalRole !== "admin") {
       throw redirect({ to: "/portal" });
     }
+    return { user };
   },
   component: () => <Outlet />,
 });

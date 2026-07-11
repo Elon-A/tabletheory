@@ -36,7 +36,9 @@ export function MealPlate({
         <div className="mt-8 text-center animate-fade-up">
           <p className="text-sm text-muted-foreground">{meal.dateLabel}</p>
           <p className="text-lg font-medium mt-1">
-            {meal.day === "today" ? `$${meal.price.toFixed(2)}` : meal.title.split(" with ")[0]}
+            {meal.day === "today"
+              ? `${meal.currency} ${meal.price.toLocaleString()}`
+              : meal.title.split(" with ")[0]}
           </p>
         </div>
       </button>

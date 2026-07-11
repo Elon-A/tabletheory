@@ -1,0 +1,269 @@
+import type { RowDataPacket } from "mysql2";
+import { execute, queryRows } from "../db.server";
+import type { AppSettings } from "../types";
+
+type SettingRow = RowDataPacket & { setting_key: string; setting_value: string };
+
+const DEFAULTS: AppSettings = {
+  currencyCode: "UGX",
+  currencySymbol: "USh",
+  currencyDecimals: 0,
+  acceptingOrders: true,
+  merchantCode: "MTN: *165*3# • Code 247813",
+  kitchenPhone: "+256 700 000 000",
+  whatsappPhone: "+256 700 000 000",
+  siteName: "Table Theory",
+  codMaxQuantity: 1,
+  requireCallForCodNew: true,
+  notifyWhatsappEnabled: false,
+  notifyEmailEnabled: false,
+  notifyOnNewOrder: true,
+  notifyCustomerWhatsapp: true,
+  notifyTeamWhatsapp: true,
+  notifyTeamEmail: true,
+  whatsappMode: "webhook",
+  whatsappWebhookUrl: "",
+  whatsappApiToken: "",
+  emailMode: "webhook",
+  emailWebhookUrl: "",
+  emailFrom: "orders@tabletheory.com",
+  teamNotifyEmail: "",
+  teamNotifyWhatsapp: "",
+  whatsappTemplateCustomer:
+    "Hi {{name}}, your Table Theory order {{orderNo}} is received. Total: {{total}}. We will confirm delivery shortly.",
+  whatsappTemplateTeam:
+    "New order {{orderNo}} — {{name}} ({{phone}}) · {{payment}} · {{total}} · {{meal}}",
+  emailTemplateSubject: "New Table Theory order {{orderNo}}",
+  emailTemplateBody:
+    "New order {{orderNo}}\nCustomer: {{name}}\nPhone: {{phone}}\nPayment: {{payment}}\nTotal: {{total}}\nMeal: {{meal}}\nAddress: {{address}}",
+  flutterwaveEnabled: false,
+  flutterwavePublicKey: "",
+  flutterwaveSecretConfigured: false,
+  googleAuthEnabled: false,
+  googleClientId: "",
+  googleSecretConfigured: false,
+  googleAuthReady: false,
+  facebookAuthEnabled: false,
+  instagramAuthEnabled: false,
+  facebookAppId: "",
+  facebookSecretConfigured: false,
+  facebookAuthReady: false,
+  instagramAuthReady: false,
+  googleMapsBrowserKey: "",
+};
+
+export async function getSettingsMap(): Promise<Record<string, string>> {
+  const rows = await queryRows<SettingRow>(`SELECT setting_key, setting_value FROM settings`);
+  return Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
+}
+
+function flag(map: Record<string, string>, key: string, fallback: boolean) {
+  if (map[key] === undefined) return fallback;
+  return map[key] === "1";
+}
+
+export async function getAppSettings(): Promise<AppSettings> {
+  const map = await getSettingsMap();
+  const settings: AppSettings = {
+    currencyCode: map.currency_code ?? DEFAULTS.currencyCode,
+    currencySymbol: map.currency_symbol ?? DEFAULTS.currencySymbol,
+    currencyDecimals: Number(map.currency_decimals ?? DEFAULTS.currencyDecimals),
+    acceptingOrders: flag(map, "accepting_orders", DEFAULTS.acceptingOrders),
+    merchantCode: map.merchant_code ?? DEFAULTS.merchantCode,
+    kitchenPhone: map.kitchen_phone ?? DEFAULTS.kitchenPhone,
+    whatsappPhone: map.whatsapp_phone ?? DEFAULTS.whatsappPhone,
+    siteName: map.site_name ?? DEFAULTS.siteName,
+    codMaxQuantity: Math.max(
+      1,
+      Math.min(20, Number(map.cod_max_quantity ?? DEFAULTS.codMaxQuantity) || DEFAULTS.codMaxQuantity),
+    ),
+    requireCallForCodNew: flag(map, "require_call_for_cod_new", DEFAULTS.requireCallForCodNew),
+    notifyWhatsappEnabled: flag(map, "notify_whatsapp_enabled", DEFAULTS.notifyWhatsappEnabled),
+    notifyEmailEnabled: flag(map, "notify_email_enabled", DEFAULTS.notifyEmailEnabled),
+    notifyOnNewOrder: flag(map, "notify_on_new_order", DEFAULTS.notifyOnNewOrder),
+    notifyCustomerWhatsapp: flag(map, "notify_customer_whatsapp", DEFAULTS.notifyCustomerWhatsapp),
+    notifyTeamWhatsapp: flag(map, "notify_team_whatsapp", DEFAULTS.notifyTeamWhatsapp),
+    notifyTeamEmail: flag(map, "notify_team_email", DEFAULTS.notifyTeamEmail),
+    whatsappMode: (map.whatsapp_mode as AppSettings["whatsappMode"]) || DEFAULTS.whatsappMode,
+    whatsappWebhookUrl: map.whatsapp_webhook_url ?? "",
+    whatsappApiToken: map.whatsapp_api_token ?? "",
+    emailMode: (map.email_mode as AppSettings["emailMode"]) || DEFAULTS.emailMode,
+    emailWebhookUrl: map.email_webhook_url ?? "",
+    emailFrom: map.email_from ?? DEFAULTS.emailFrom,
+    teamNotifyEmail: map.team_notify_email ?? "",
+    teamNotifyWhatsapp: map.team_notify_whatsapp ?? "",
+    whatsappTemplateCustomer:
+      map.whatsapp_template_customer ?? DEFAULTS.whatsappTemplateCustomer,
+    whatsappTemplateTeam: map.whatsapp_template_team ?? DEFAULTS.whatsappTemplateTeam,
+    emailTemplateSubject: map.email_template_subject ?? DEFAULTS.emailTemplateSubject,
+    emailTemplateBody: map.email_template_body ?? DEFAULTS.emailTemplateBody,
+    flutterwaveEnabled: flag(
+      map,
+      "flutterwave_enabled",
+      flag(map, "stripe_enabled", DEFAULTS.flutterwaveEnabled),
+    ),
+    flutterwavePublicKey:
+      map.flutterwave_public_key || map.stripe_publishable_key || "",
+    flutterwaveSecretConfigured: Boolean(
+      (map.flutterwave_secret_key ?? map.stripe_secret_key ?? "").trim(),
+    ),
+    googleAuthEnabled: flag(map, "google_auth_enabled", DEFAULTS.googleAuthEnabled),
+    googleClientId: map.google_client_id ?? "",
+    googleSecretConfigured: Boolean((map.google_client_secret ?? "").trim()),
+    googleAuthReady: false,
+    facebookAuthEnabled: flag(map, "facebook_auth_enabled", DEFAULTS.facebookAuthEnabled),
+    instagramAuthEnabled: flag(map, "instagram_auth_enabled", DEFAULTS.instagramAuthEnabled),
+    facebookAppId: map.facebook_app_id ?? "",
+    facebookSecretConfigured: Boolean((map.facebook_app_secret ?? "").trim()),
+    facebookAuthReady: false,
+    instagramAuthReady: false,
+    googleMapsBrowserKey: map.google_maps_browser_key ?? "",
+  };
+  const googleClientId = settings.googleClientId.trim();
+  const facebookAppId = settings.facebookAppId.trim();
+  settings.googleAuthReady =
+    settings.googleAuthEnabled && settings.googleSecretConfigured && Boolean(googleClientId);
+  settings.facebookAuthReady =
+    settings.facebookAuthEnabled &&
+    settings.facebookSecretConfigured &&
+    Boolean(facebookAppId);
+  settings.instagramAuthReady =
+    settings.instagramAuthEnabled &&
+    settings.facebookSecretConfigured &&
+    Boolean(facebookAppId);
+  return settings;
+}
+
+export async function setSetting(key: string, value: string) {
+  await execute(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (:key, :value)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    { key, value },
+  );
+}
+
+export type SettingsPatch = Partial<{
+  currencyCode: string;
+  currencySymbol: string;
+  currencyDecimals: number;
+  acceptingOrders: boolean;
+  merchantCode: string;
+  kitchenPhone: string;
+  whatsappPhone: string;
+  siteName: string;
+  codMaxQuantity: number;
+  requireCallForCodNew: boolean;
+  notifyWhatsappEnabled: boolean;
+  notifyEmailEnabled: boolean;
+  notifyOnNewOrder: boolean;
+  notifyCustomerWhatsapp: boolean;
+  notifyTeamWhatsapp: boolean;
+  notifyTeamEmail: boolean;
+  whatsappMode: "webhook" | "log_only";
+  whatsappWebhookUrl: string;
+  whatsappApiToken: string;
+  emailMode: "webhook" | "log_only";
+  emailWebhookUrl: string;
+  emailFrom: string;
+  teamNotifyEmail: string;
+  teamNotifyWhatsapp: string;
+  whatsappTemplateCustomer: string;
+  whatsappTemplateTeam: string;
+  emailTemplateSubject: string;
+  emailTemplateBody: string;
+  flutterwaveEnabled: boolean;
+  flutterwavePublicKey: string;
+  /** Set only when updating; empty string leaves existing secret unchanged */
+  flutterwaveSecretKey: string;
+  googleAuthEnabled: boolean;
+  googleClientId: string;
+  /** Set only when updating; empty leaves existing secret unchanged */
+  googleClientSecret: string;
+  facebookAuthEnabled: boolean;
+  instagramAuthEnabled: boolean;
+  facebookAppId: string;
+  /** Set only when updating; empty leaves existing secret unchanged */
+  facebookAppSecret: string;
+  googleMapsBrowserKey: string;
+}>;
+
+export async function updateAppSettings(patch: SettingsPatch) {
+  const pairs: [string, string][] = [];
+  const bool = (v: boolean) => (v ? "1" : "0");
+
+  if (patch.currencyCode !== undefined) pairs.push(["currency_code", patch.currencyCode]);
+  if (patch.currencySymbol !== undefined) pairs.push(["currency_symbol", patch.currencySymbol]);
+  if (patch.currencyDecimals !== undefined)
+    pairs.push(["currency_decimals", String(patch.currencyDecimals)]);
+  if (patch.acceptingOrders !== undefined)
+    pairs.push(["accepting_orders", bool(patch.acceptingOrders)]);
+  if (patch.merchantCode !== undefined) pairs.push(["merchant_code", patch.merchantCode]);
+  if (patch.kitchenPhone !== undefined) pairs.push(["kitchen_phone", patch.kitchenPhone]);
+  if (patch.whatsappPhone !== undefined) pairs.push(["whatsapp_phone", patch.whatsappPhone]);
+  if (patch.siteName !== undefined) pairs.push(["site_name", patch.siteName]);
+  if (patch.codMaxQuantity !== undefined)
+    pairs.push(["cod_max_quantity", String(Math.max(1, Math.min(20, Math.floor(patch.codMaxQuantity))))]);
+  if (patch.requireCallForCodNew !== undefined)
+    pairs.push(["require_call_for_cod_new", bool(patch.requireCallForCodNew)]);
+  if (patch.notifyWhatsappEnabled !== undefined)
+    pairs.push(["notify_whatsapp_enabled", bool(patch.notifyWhatsappEnabled)]);
+  if (patch.notifyEmailEnabled !== undefined)
+    pairs.push(["notify_email_enabled", bool(patch.notifyEmailEnabled)]);
+  if (patch.notifyOnNewOrder !== undefined)
+    pairs.push(["notify_on_new_order", bool(patch.notifyOnNewOrder)]);
+  if (patch.notifyCustomerWhatsapp !== undefined)
+    pairs.push(["notify_customer_whatsapp", bool(patch.notifyCustomerWhatsapp)]);
+  if (patch.notifyTeamWhatsapp !== undefined)
+    pairs.push(["notify_team_whatsapp", bool(patch.notifyTeamWhatsapp)]);
+  if (patch.notifyTeamEmail !== undefined)
+    pairs.push(["notify_team_email", bool(patch.notifyTeamEmail)]);
+  if (patch.whatsappMode !== undefined) pairs.push(["whatsapp_mode", patch.whatsappMode]);
+  if (patch.whatsappWebhookUrl !== undefined)
+    pairs.push(["whatsapp_webhook_url", patch.whatsappWebhookUrl]);
+  if (patch.whatsappApiToken !== undefined)
+    pairs.push(["whatsapp_api_token", patch.whatsappApiToken]);
+  if (patch.emailMode !== undefined) pairs.push(["email_mode", patch.emailMode]);
+  if (patch.emailWebhookUrl !== undefined)
+    pairs.push(["email_webhook_url", patch.emailWebhookUrl]);
+  if (patch.emailFrom !== undefined) pairs.push(["email_from", patch.emailFrom]);
+  if (patch.teamNotifyEmail !== undefined)
+    pairs.push(["team_notify_email", patch.teamNotifyEmail]);
+  if (patch.teamNotifyWhatsapp !== undefined)
+    pairs.push(["team_notify_whatsapp", patch.teamNotifyWhatsapp]);
+  if (patch.whatsappTemplateCustomer !== undefined)
+    pairs.push(["whatsapp_template_customer", patch.whatsappTemplateCustomer]);
+  if (patch.whatsappTemplateTeam !== undefined)
+    pairs.push(["whatsapp_template_team", patch.whatsappTemplateTeam]);
+  if (patch.emailTemplateSubject !== undefined)
+    pairs.push(["email_template_subject", patch.emailTemplateSubject]);
+  if (patch.emailTemplateBody !== undefined)
+    pairs.push(["email_template_body", patch.emailTemplateBody]);
+  if (patch.flutterwaveEnabled !== undefined)
+    pairs.push(["flutterwave_enabled", bool(patch.flutterwaveEnabled)]);
+  if (patch.flutterwavePublicKey !== undefined)
+    pairs.push(["flutterwave_public_key", patch.flutterwavePublicKey.trim()]);
+  if (patch.flutterwaveSecretKey !== undefined && patch.flutterwaveSecretKey.trim()) {
+    pairs.push(["flutterwave_secret_key", patch.flutterwaveSecretKey.trim()]);
+  }
+  if (patch.googleAuthEnabled !== undefined)
+    pairs.push(["google_auth_enabled", bool(patch.googleAuthEnabled)]);
+  if (patch.googleClientId !== undefined)
+    pairs.push(["google_client_id", patch.googleClientId.trim()]);
+  if (patch.googleClientSecret !== undefined && patch.googleClientSecret.trim()) {
+    pairs.push(["google_client_secret", patch.googleClientSecret.trim()]);
+  }
+  if (patch.facebookAuthEnabled !== undefined)
+    pairs.push(["facebook_auth_enabled", bool(patch.facebookAuthEnabled)]);
+  if (patch.instagramAuthEnabled !== undefined)
+    pairs.push(["instagram_auth_enabled", bool(patch.instagramAuthEnabled)]);
+  if (patch.facebookAppId !== undefined)
+    pairs.push(["facebook_app_id", patch.facebookAppId.trim()]);
+  if (patch.facebookAppSecret !== undefined && patch.facebookAppSecret.trim()) {
+    pairs.push(["facebook_app_secret", patch.facebookAppSecret.trim()]);
+  }
+  if (patch.googleMapsBrowserKey !== undefined)
+    pairs.push(["google_maps_browser_key", patch.googleMapsBrowserKey.trim()]);
+
+  for (const [k, v] of pairs) await setSetting(k, v);
+  return getAppSettings();
+}

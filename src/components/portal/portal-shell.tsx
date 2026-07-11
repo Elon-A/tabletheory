@@ -1,17 +1,24 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   BarChart3,
+  Bike,
   LayoutDashboard,
   LogOut,
+  MapPin,
   MessageSquare,
   Package,
   Percent,
   Salad,
+  Settings,
   Users,
   UserCog,
+  UtensilsCrossed,
 } from "lucide-react";
-import { clearPortalRole, type PortalRole } from "@/lib/portal-auth";
+import type { PortalRole } from "@/lib/portal-auth";
+import { logoutStaff } from "@/lib/api/backend.functions";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 
 type NavItem = { to: string; label: string; icon: React.ReactNode };
 
@@ -19,16 +26,24 @@ const adminNav: NavItem[] = [
   { to: "/admin", label: "Dashboard", icon: <LayoutDashboard className="size-4" /> },
   { to: "/admin/meals", label: "Daily meals", icon: <Salad className="size-4" /> },
   { to: "/admin/orders", label: "Orders", icon: <Package className="size-4" /> },
+  { to: "/admin/catering", label: "Catering", icon: <UtensilsCrossed className="size-4" /> },
+  { to: "/admin/locations", label: "Areas", icon: <MapPin className="size-4" /> },
   { to: "/admin/customers", label: "Customers", icon: <Users className="size-4" /> },
   { to: "/admin/analytics", label: "Analytics", icon: <BarChart3 className="size-4" /> },
   { to: "/admin/promos", label: "Promotions", icon: <Percent className="size-4" /> },
   { to: "/admin/feedback", label: "Feedback", icon: <MessageSquare className="size-4" /> },
   { to: "/admin/staff", label: "Staff", icon: <UserCog className="size-4" /> },
+  { to: "/admin/settings", label: "Settings", icon: <Settings className="size-4" /> },
 ];
 
 const staffNav: NavItem[] = [
   { to: "/staff", label: "Orders", icon: <Package className="size-4" /> },
   { to: "/staff/customers", label: "Customers", icon: <Users className="size-4" /> },
+  { to: "/staff/settings", label: "Settings", icon: <Settings className="size-4" /> },
+];
+
+const riderNav: NavItem[] = [
+  { to: "/rider", label: "Deliveries", icon: <Bike className="size-4" /> },
 ];
 
 export function PortalShell({
@@ -41,11 +56,15 @@ export function PortalShell({
   children: React.ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const nav = role === "admin" ? adminNav : staffNav;
-  const home = role === "admin" ? "/admin" : "/staff";
+  const nav = role === "admin" ? adminNav : role === "rider" ? riderNav : staffNav;
+  const home = role === "admin" ? "/admin" : role === "rider" ? "/rider" : "/staff";
 
-  const logout = () => {
-    clearPortalRole();
+  const logout = async () => {
+    try {
+      await logoutStaff();
+    } catch {
+      toast.error("Could not sign out cleanly.");
+    }
     window.location.href = "/portal";
   };
 
@@ -57,7 +76,7 @@ export function PortalShell({
             Table Theory
           </Link>
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground mt-1">
-            {role === "admin" ? "Admin" : "Staff"} portal
+            {role === "admin" ? "Admin desk" : role === "rider" ? "Rider" : "Staff"} portal
           </p>
         </div>
         <nav className="flex-1 p-3 space-y-0.5">
@@ -140,6 +159,7 @@ export function PortalShell({
 
         <main className="flex-1 p-4 md:p-8">{children}</main>
       </div>
+      <Toaster position="top-center" richColors closeButton />
     </div>
   );
 }

@@ -131,5 +131,18 @@
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes cod-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+@keyframes cod-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 4px color-mix(in oklab, currentColor 16%, transparent); }
+}
 .animate-plate-in { animation: plate-in 1s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .animate-fade-up { animation: fade-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-cod-shake { animation: cod-shake 0.45s ease-in-out; }
+.animate-cod-pulse { animation: cod-pulse 0.9s ease-in-out 2; }

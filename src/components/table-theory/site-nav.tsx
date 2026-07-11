@@ -1,7 +1,20 @@
 import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ThemeToggle } from "./theme-toggle";
+import { getCurrentCustomer } from "@/lib/api/backend.functions";
 
 export function SiteNav({ onReserve }: { onReserve: () => void }) {
+  const [accountLabel, setAccountLabel] = useState("Account");
+
+  useEffect(() => {
+    getCurrentCustomer()
+      .then((c) => {
+        if (c?.name) setAccountLabel(c.name.split(" ")[0] || "Account");
+        else setAccountLabel("Account");
+      })
+      .catch(() => setAccountLabel("Account"));
+  }, []);
+
   return (
     <nav className="fixed top-0 inset-x-0 z-40 px-6 py-5 backdrop-blur-md bg-background/70 border-b border-hairline">
       <div className="max-w-screen-xl mx-auto flex justify-between items-center">
@@ -30,6 +43,12 @@ export function SiteNav({ onReserve }: { onReserve: () => void }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <Link
+            to="/account"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors max-w-[7rem] truncate"
+          >
+            {accountLabel}
+          </Link>
           <Link
             to="/portal"
             className="hidden sm:inline text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"

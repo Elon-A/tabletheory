@@ -129,7 +129,7 @@ function CateringPage() {
               </p>
             </div>
             <ul className="space-y-5">
-              <Spec icon={<Users className="size-4" />} k="Group size" v="5 – 500 guests" />
+              <Spec icon={<Users className="size-4" />} k="Group size" v="10 – 500 guests" />
               <Spec icon={<CalendarDays className="size-4" />} k="Lead time" v="48 hours minimum" />
               <Spec icon={<ChefHat className="size-4" />} k="Service style" v="Plated, family-style, or grazing" />
               <Spec icon={<Sparkles className="size-4" />} k="Dietary" v="Vegetarian, vegan, gluten-free on request" />

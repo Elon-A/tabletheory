@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Star } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { submitFeedback } from "@/lib/api/backend.functions";
 
 const feedbackSchema = z.object({
   rating: z.number().min(1, "Tap a star to rate your meal.").max(5),
@@ -14,36 +15,36 @@ const feedbackSchema = z.object({
   note: z.string().trim().max(500, "Please keep notes under 500 characters.").optional(),
 });
 
-type FeedbackRecord = z.infer<typeof feedbackSchema> & { submittedAt: string };
-
-const STORAGE_KEY = "tt.feedback.records";
-
-function storeFeedback(record: FeedbackRecord) {
-  if (typeof window === "undefined") return;
-  try {
-    const prev = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]");
-    const next = Array.isArray(prev) ? [...prev, record] : [record];
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    /* ignore */
-  }
-}
-
 export function FeedbackBlock() {
   const [rating, setRating] = useState(0);
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = feedbackSchema.safeParse({ rating, phone, note });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Please review your feedback.");
       return;
     }
-    storeFeedback({ ...parsed.data, submittedAt: new Date().toISOString() });
-    setSent(true);
+    setBusy(true);
+    try {
+      await submitFeedback({
+        data: {
+          mealTitle: "Today's plate",
+          rating: parsed.data.rating,
+          comment: parsed.data.note?.trim() || `Rated ${parsed.data.rating}/5`,
+          customerName: parsed.data.phone,
+        },
+      });
+      setSent(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send feedback.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -111,9 +112,10 @@ export function FeedbackBlock() {
             />
             <button
               type="submit"
-              className="px-6 py-3 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:opacity-90 transition-opacity"
+              disabled={busy}
+              className="px-6 py-3 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-60"
             >
-              Send feedback
+              {busy ? "Sending…" : "Send feedback"}
             </button>
           </form>
         )}

@@ -1,0 +1,1058 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import {
+  canConfigureNotifications,
+  canManageCustomerLocks,
+  canManageStaffAccounts,
+  clearAuthSession,
+  createAuthSession,
+  getAuthUser,
+  requireAdmin,
+  requireAuth,
+  requireManagerOrAdmin,
+  requireRider,
+  requireStaffOrAdmin,
+  toPortalDesk,
+} from "../auth.server";
+import {
+  clearCustomerSession,
+  createCustomerSession,
+  getCustomerAuthUser,
+  requireCustomerAuth,
+} from "../customer-auth.server";
+import { getAnalytics } from "../services/analytics.server";
+import {
+  authenticateCustomer,
+  changeCustomerPassword,
+  getCustomerProfile,
+  registerCustomerAccount,
+  setCustomerPasswordIfMissing,
+  updateCustomerProfile,
+} from "../services/customer-account.server";
+import {
+  buildGoogleAuthUrl,
+  completeGoogleOAuth,
+} from "../services/google-oauth.server";
+import {
+  buildFacebookAuthUrl,
+  buildInstagramAuthUrl,
+  completeFacebookOAuth,
+  completeInstagramOAuth,
+} from "../services/meta-oauth.server";
+import {
+  createFeedback,
+  getCustomerDetail,
+  listCustomers,
+  listFeedback,
+  setCustomerRestrictions,
+  updateCustomer,
+} from "../services/customers.server";
+import { listAllMeals, listUpcomingMeals, upsertMeal } from "../services/meals.server";
+import {
+  listNotifications,
+  sendTestNotification,
+} from "../services/notifications.server";
+import {
+  addOrderStaffNote,
+  claimOrderForStaff,
+  listOrders,
+  listOrderStaffNotes,
+  logOrderCall,
+  markOrderPaymentReceived,
+  placeCateringEnquiry,
+  placeDailyOrder,
+  releaseOrderClaim,
+  updateCateringEnquiry,
+  updateCateringStatus,
+  updateOrderStatus,
+  confirmFlutterwaveCheckout,
+  listCateringEnquiries,
+} from "../services/orders.server";
+import {
+  assignRiderToOrder,
+  ensureDeliveryColumns,
+  getCustomerOrderTracking,
+  listCustomerOrders,
+  listDeliveryOrders,
+  listRiderBoard,
+  listRiders,
+  markOrderPickedUp,
+  riderAcceptOrder,
+  riderMarkDelivered,
+  toTrackingPayload,
+  updateRiderLocation,
+} from "../services/delivery.server";
+import {
+  createDeliveryLocation,
+  deleteDeliveryLocation,
+  listDeliveryLocations,
+  updateDeliveryLocation,
+} from "../services/locations.server";
+import {
+  createPromotion,
+  listPromotions,
+  setPromotionActive,
+  validatePromoForCheckout,
+} from "../services/promos.server";
+import { getAppSettings, updateAppSettings } from "../services/settings.server";
+import {
+  adminResetPassword,
+  authenticateStaff,
+  changeOwnPassword,
+  createStaffMember,
+  listStaff,
+  setStaffActive,
+  updateOwnProfile,
+} from "../services/staff.server";
+
+function userPayload(user: {
+  userId?: number;
+  id?: number;
+  name: string;
+  email: string;
+  role: "admin" | "manager" | "staff" | "kitchen" | "rider";
+}) {
+  const id = user.userId ?? user.id!;
+  return {
+    id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    portalRole: toPortalDesk(user.role),
+    permissions: {
+      manageCustomerLocks: canManageCustomerLocks(user.role),
+      configureNotifications: canConfigureNotifications(user.role),
+      manageStaff: canManageStaffAccounts(user.role),
+      isAdmin: user.role === "admin",
+      isManager: user.role === "manager" || user.role === "admin",
+    },
+  };
+}
+
+// ——— Public ———
+
+export const fetchSettings = createServerFn({ method: "GET" }).handler(async () => {
+  return getAppSettings();
+});
+
+export const fetchPublicMeals = createServerFn({ method: "GET" }).handler(async () => {
+  const [meals, settings] = await Promise.all([listUpcomingMeals(7), getAppSettings()]);
+  return { meals, settings };
+});
+
+export const createOrder = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      mealId: z.number().int().positive(),
+      quantity: z.number().int().min(1).max(20),
+      payment: z.enum(["momo", "cod", "card"]),
+      locationId: z.number().int().positive(),
+      addressDetail: z.string().min(3).max(200),
+      phone: z.string().min(7).max(32),
+      email: z.string().email().max(160).optional().or(z.literal("")),
+      customerName: z.string().max(120).optional(),
+      promoCode: z.string().max(40).optional(),
+      notes: z.string().max(500).optional(),
+      checkoutOrigin: z.string().max(300).optional(),
+    }),
+  )
+  .handler(async ({ data }) =>
+    placeDailyOrder({
+      ...data,
+      email: data.email?.trim() || undefined,
+      notes: data.notes?.trim() || undefined,
+    }),
+  );
+
+export const createCatering = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      contactName: z.string().min(2).max(80),
+      organisation: z.string().max(120).optional(),
+      phone: z.string().min(7).max(32),
+      email: z.string().email().max(160).optional().or(z.literal("")),
+      eventDate: z.string().min(4),
+      eventLocation: z.string().max(255).optional(),
+      guests: z.number().int().min(10).max(500),
+      notes: z.string().max(500).optional(),
+    }),
+  )
+  .handler(async ({ data }) =>
+    placeCateringEnquiry({
+      ...data,
+      email: data.email?.trim() || undefined,
+      eventLocation: data.eventLocation?.trim() || undefined,
+    }),
+  );
+
+export const previewPromo = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ code: z.string().min(1).max(40), subtotal: z.number().nonnegative() }))
+  .handler(async ({ data }) => validatePromoForCheckout(data.code, data.subtotal));
+
+export const submitFeedback = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      mealId: z.number().int().positive().nullable().optional(),
+      mealTitle: z.string().min(1),
+      rating: z.number().int().min(1).max(5),
+      comment: z.string().min(2).max(1000),
+      customerName: z.string().max(120).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await createFeedback(data);
+    return { ok: true };
+  });
+
+// ——— Auth ———
+
+export const loginStaff = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      email: z.string().email(),
+      password: z.string().min(1).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await authenticateStaff(data.email, data.password);
+    if (!user) throw new Error("Invalid email or password.");
+    await createAuthSession({
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    });
+    return userPayload({ ...user, userId: user.id });
+  });
+
+export const logoutStaff = createServerFn({ method: "POST" }).handler(async () => {
+  await clearAuthSession();
+  return { ok: true };
+});
+
+export const getCurrentUser = createServerFn({ method: "GET" }).handler(async () => {
+  const user = await getAuthUser();
+  if (!user) return null;
+  return userPayload(user);
+});
+
+export const changePassword = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      currentPassword: z.string().min(1).max(100),
+      newPassword: z.string().min(6).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireAuth();
+    return changeOwnPassword(user.userId, data.currentPassword, data.newPassword);
+  });
+
+export const updateStaffProfile = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ name: z.string().min(2).max(120) }))
+  .handler(async ({ data }) => {
+    const user = await requireAuth();
+    const updated = await updateOwnProfile(user.userId, data.name);
+    if (!updated) throw new Error("Could not update profile.");
+    await createAuthSession({
+      userId: updated.id,
+      name: updated.name,
+      email: updated.email,
+      role: updated.role,
+    });
+    return userPayload({ ...updated, userId: updated.id });
+  });
+
+// ——— Customer accounts ———
+
+export const registerCustomer = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      name: z.string().min(2).max(120),
+      phone: z.string().min(7).max(32),
+      email: z.string().email().max(160).optional().or(z.literal("")),
+      password: z.string().min(6).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await registerCustomerAccount({
+      name: data.name,
+      phone: data.phone,
+      email: data.email?.trim() || undefined,
+      password: data.password,
+    });
+    await createCustomerSession(user);
+    const profile = await getCustomerProfile(user.customerId);
+    return profile!;
+  });
+
+export const loginCustomer = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      identifier: z.string().min(3).max(160),
+      password: z.string().min(1).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await authenticateCustomer(data.identifier, data.password);
+    if (!user) throw new Error("Invalid phone/email or password.");
+    await createCustomerSession(user);
+    const profile = await getCustomerProfile(user.customerId);
+    return profile!;
+  });
+
+export const logoutCustomer = createServerFn({ method: "POST" }).handler(async () => {
+  await clearCustomerSession();
+  return { ok: true };
+});
+
+export const getCurrentCustomer = createServerFn({ method: "GET" }).handler(async () => {
+  const user = await getCustomerAuthUser();
+  if (!user) return null;
+  return getCustomerProfile(user.customerId);
+});
+
+export const saveCustomerAccount = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      name: z.string().min(2).max(120),
+      phone: z.string().min(7).max(32),
+      email: z.string().email().max(160).optional().or(z.literal("")),
+      preferredLocationId: z.number().int().positive().nullable().optional(),
+      addressDetail: z.string().max(200).optional().or(z.literal("")),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireCustomerAuth();
+    const profile = await updateCustomerProfile(user.customerId, {
+      name: data.name,
+      phone: data.phone,
+      email: data.email?.trim() || null,
+      preferredLocationId: data.preferredLocationId ?? null,
+      addressDetail: data.addressDetail?.trim() || null,
+    });
+    await createCustomerSession({
+      customerId: profile.id,
+      name: profile.name,
+      phone: profile.phone,
+      email: profile.email,
+    });
+    return profile;
+  });
+
+export const changeCustomerAccountPassword = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      currentPassword: z.string().min(1).max(100).optional().or(z.literal("")),
+      newPassword: z.string().min(6).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireCustomerAuth();
+    const profile = await getCustomerProfile(user.customerId);
+    if (!profile) throw new Error("Account not found.");
+    if (!profile.hasPassword) {
+      return setCustomerPasswordIfMissing(user.customerId, data.newPassword);
+    }
+    if (!data.currentPassword?.trim()) {
+      throw new Error("Current password is required.");
+    }
+    return changeCustomerPassword(user.customerId, data.currentPassword, data.newPassword);
+  });
+
+export const startGoogleLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      origin: z.string().url().max(300),
+      returnTo: z.string().max(200).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    return buildGoogleAuthUrl(data.origin, data.returnTo || "/account");
+  });
+
+export const finishGoogleLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      code: z.string().min(1).max(2000),
+      state: z.string().min(1).max(500),
+      origin: z.string().url().max(300),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { user, returnTo } = await completeGoogleOAuth(data);
+    await createCustomerSession(user);
+    return { returnTo, profile: await getCustomerProfile(user.customerId) };
+  });
+
+export const startFacebookLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      origin: z.string().url().max(300),
+      returnTo: z.string().max(200).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    return buildFacebookAuthUrl(data.origin, data.returnTo || "/account");
+  });
+
+export const finishFacebookLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      code: z.string().min(1).max(2000),
+      state: z.string().min(1).max(500),
+      origin: z.string().url().max(300),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { user, returnTo } = await completeFacebookOAuth(data);
+    await createCustomerSession(user);
+    return { returnTo, profile: await getCustomerProfile(user.customerId) };
+  });
+
+export const startInstagramLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      origin: z.string().url().max(300),
+      returnTo: z.string().max(200).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    return buildInstagramAuthUrl(data.origin, data.returnTo || "/account");
+  });
+
+export const finishInstagramLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      code: z.string().min(1).max(2000),
+      state: z.string().min(1).max(500),
+      origin: z.string().url().max(300),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { user, returnTo } = await completeInstagramOAuth(data);
+    await createCustomerSession(user);
+    return { returnTo, profile: await getCustomerProfile(user.customerId) };
+  });
+
+// ——— Settings ———
+
+export const saveSettings = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      currencyCode: z.string().min(1).max(8).optional(),
+      currencySymbol: z.string().min(1).max(12).optional(),
+      currencyDecimals: z.number().int().min(0).max(4).optional(),
+      acceptingOrders: z.boolean().optional(),
+      merchantCode: z.string().max(200).optional(),
+      kitchenPhone: z.string().max(40).optional(),
+      whatsappPhone: z.string().max(40).optional(),
+      siteName: z.string().max(120).optional(),
+      codMaxQuantity: z.number().int().min(1).max(20).optional(),
+      requireCallForCodNew: z.boolean().optional(),
+      notifyWhatsappEnabled: z.boolean().optional(),
+      notifyEmailEnabled: z.boolean().optional(),
+      notifyOnNewOrder: z.boolean().optional(),
+      notifyCustomerWhatsapp: z.boolean().optional(),
+      notifyTeamWhatsapp: z.boolean().optional(),
+      notifyTeamEmail: z.boolean().optional(),
+      whatsappMode: z.enum(["webhook", "log_only"]).optional(),
+      whatsappWebhookUrl: z.string().max(500).optional(),
+      whatsappApiToken: z.string().max(500).optional(),
+      emailMode: z.enum(["webhook", "log_only"]).optional(),
+      emailWebhookUrl: z.string().max(500).optional(),
+      emailFrom: z.string().max(200).optional(),
+      teamNotifyEmail: z.string().max(200).optional(),
+      teamNotifyWhatsapp: z.string().max(40).optional(),
+      whatsappTemplateCustomer: z.string().max(2000).optional(),
+      whatsappTemplateTeam: z.string().max(2000).optional(),
+      emailTemplateSubject: z.string().max(255).optional(),
+      emailTemplateBody: z.string().max(4000).optional(),
+      flutterwaveEnabled: z.boolean().optional(),
+      flutterwavePublicKey: z.string().max(200).optional(),
+      flutterwaveSecretKey: z.string().max(200).optional(),
+      googleAuthEnabled: z.boolean().optional(),
+      googleClientId: z.string().max(200).optional(),
+      googleClientSecret: z.string().max(200).optional(),
+      facebookAuthEnabled: z.boolean().optional(),
+      instagramAuthEnabled: z.boolean().optional(),
+      facebookAppId: z.string().max(200).optional(),
+      facebookAppSecret: z.string().max(200).optional(),
+      googleMapsBrowserKey: z.string().max(200).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireAuth();
+    const notifyKeys = [
+      "notifyWhatsappEnabled",
+      "notifyEmailEnabled",
+      "notifyOnNewOrder",
+      "notifyCustomerWhatsapp",
+      "notifyTeamWhatsapp",
+      "notifyTeamEmail",
+      "whatsappMode",
+      "whatsappWebhookUrl",
+      "whatsappApiToken",
+      "emailMode",
+      "emailWebhookUrl",
+      "emailFrom",
+      "teamNotifyEmail",
+      "teamNotifyWhatsapp",
+      "whatsappTemplateCustomer",
+      "whatsappTemplateTeam",
+      "emailTemplateSubject",
+      "emailTemplateBody",
+    ] as const;
+    const flwKeys = [
+      "flutterwaveEnabled",
+      "flutterwavePublicKey",
+      "flutterwaveSecretKey",
+    ] as const;
+    const socialKeys = [
+      "googleAuthEnabled",
+      "googleClientId",
+      "googleClientSecret",
+      "facebookAuthEnabled",
+      "instagramAuthEnabled",
+      "facebookAppId",
+      "facebookAppSecret",
+      "googleMapsBrowserKey",
+    ] as const;
+    const touchesNotify = notifyKeys.some((k) => data[k] !== undefined);
+    const touchesFlw = flwKeys.some((k) => data[k] !== undefined);
+    const touchesSocial = socialKeys.some((k) => data[k] !== undefined);
+    if (touchesNotify || touchesFlw || touchesSocial) {
+      if (!canConfigureNotifications(user.role) && user.role !== "admin") {
+        throw new Error("Only admins can configure payment/notification automation.");
+      }
+      if ((touchesFlw || touchesSocial) && user.role !== "admin") {
+        throw new Error("Only admins can configure payment and social sign-in.");
+      }
+    } else if (user.role !== "admin" && user.role !== "manager") {
+      throw new Error("Manager or admin access required.");
+    }
+    return updateAppSettings(data);
+  });
+
+export const fetchNotifications = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return listNotifications(80);
+});
+
+export const testNotification = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      channel: z.enum(["whatsapp", "email"]),
+      recipient: z.string().min(3).max(200),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin();
+    return sendTestNotification(data.channel, data.recipient);
+  });
+
+// ——— Meals / promos / analytics (admin desk) ———
+
+export const fetchAdminMeals = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return listAllMeals();
+});
+
+export const saveMeal = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive().optional(),
+      slug: z.string().min(1).max(64),
+      serviceDate: z.string().min(8),
+      title: z.string().min(2).max(255),
+      shortDescription: z.string().max(500),
+      longDescription: z.string().min(2),
+      price: z.number().positive(),
+      imageUrl: z.string().max(500),
+      ingredients: z.array(z.string()),
+      allergens: z.array(z.string()),
+      isPopular: z.boolean().optional(),
+      available: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return upsertMeal(data);
+  });
+
+export const fetchPromos = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return listPromotions();
+});
+
+export const addPromo = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      code: z.string().min(2).max(40),
+      discountType: z.enum(["percent", "flat"]),
+      discountValue: z.number().positive(),
+      maxUses: z.number().int().positive().nullable().optional(),
+      expiresAt: z.string().nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return createPromotion(data);
+  });
+
+export const togglePromo = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: z.number().int().positive(), active: z.boolean() }))
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    await setPromotionActive(data.id, data.active);
+    return { ok: true };
+  });
+
+export const fetchFeedbackList = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return listFeedback();
+});
+
+export const fetchAnalytics = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return getAnalytics();
+});
+
+// ——— Staff accounts ———
+
+export const fetchStaff = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return listStaff();
+});
+
+export const addStaff = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      name: z.string().min(2).max(120),
+      email: z.string().email(),
+      password: z.string().min(6).max(100),
+      role: z.enum(["admin", "manager", "staff", "kitchen", "rider"]).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireManagerOrAdmin();
+    if (data.role === "admin" && user.role !== "admin") {
+      throw new Error("Only admins can create admin accounts.");
+    }
+    return createStaffMember(data);
+  });
+
+export const setStaffStatus = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: z.number().int().positive(), active: z.boolean() }))
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return setStaffActive(data.id, data.active);
+  });
+
+export const resetStaffPassword = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive(),
+      newPassword: z.string().min(6).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return adminResetPassword(data.id, data.newPassword);
+  });
+
+// ——— Customers ———
+
+export const fetchCustomers = createServerFn({ method: "GET" })
+  .inputValidator(
+    z
+      .object({
+        type: z.enum(["all", "first_time", "repeat"]).optional(),
+        q: z.string().max(80).optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return listCustomers({ type: data?.type ?? "all", q: data?.q });
+  });
+
+export const fetchCustomerDetail = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ id: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    const detail = await getCustomerDetail(data.id);
+    if (!detail) throw new Error("Customer not found.");
+    return detail;
+  });
+
+export const saveCustomer = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive(),
+      name: z.string().max(120).nullable().optional(),
+      email: z.string().email().nullable().optional().or(z.literal("")),
+      notes: z.string().max(2000).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return updateCustomer({
+      id: data.id,
+      name: data.name,
+      email: data.email === "" ? null : data.email,
+      notes: data.notes,
+    });
+  });
+
+export const setCustomerLocks = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive(),
+      forcePrepaid: z.boolean().optional(),
+      blocked: z.boolean().optional(),
+      blockedReason: z.string().max(255).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return setCustomerRestrictions(data);
+  });
+
+// ——— Orders ———
+
+export const fetchOrders = createServerFn({ method: "GET" })
+  .inputValidator(
+    z
+      .object({
+        status: z
+          .enum([
+            "all",
+            "live",
+            "attention",
+            "pool",
+            "mine",
+            "pending",
+            "confirmed",
+            "out_for_delivery",
+            "delivered",
+            "cancelled",
+          ])
+          .optional(),
+        q: z.string().max(120).optional(),
+        payment: z.enum(["all", "cod", "momo", "card"]).optional(),
+        serviceDate: z.string().max(32).optional(),
+        page: z.number().int().positive().optional(),
+        pageSize: z.number().int().positive().max(100).optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    await ensureDeliveryColumns();
+    return listDeliveryOrders({
+      status: data?.status ?? "all",
+      q: data?.q,
+      payment: data?.payment ?? "all",
+      serviceDate: data?.serviceDate,
+      page: data?.page ?? 1,
+      pageSize: data?.pageSize ?? 25,
+      viewerStaffId: user.userId,
+    });
+  });
+
+export const fetchOrderNotes = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return listOrderStaffNotes(data.orderId);
+  });
+
+export const addOrderNote = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      orderId: z.number().int().positive(),
+      body: z.string().min(2).max(4000),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    return addOrderStaffNote({
+      orderId: data.orderId,
+      staffId: user.userId,
+      staffName: user.name,
+      body: data.body,
+    });
+  });
+
+export const claimOrder = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    const force = user.role === "admin" || user.role === "manager";
+    return claimOrderForStaff({
+      orderId: data.orderId,
+      staffId: user.userId,
+      staffName: user.name,
+      force,
+    });
+  });
+
+export const releaseOrder = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    const force = user.role === "admin" || user.role === "manager";
+    return releaseOrderClaim({
+      orderId: data.orderId,
+      staffId: user.userId,
+      staffName: user.name,
+      force,
+    });
+  });
+
+export const setOrderStatus = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["pending", "confirmed", "out_for_delivery", "delivered", "cancelled"]),
+      overrideCallRequirement: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    const isManager = user.role === "admin" || user.role === "manager";
+    const allowOverride = !!data.overrideCallRequirement && isManager;
+    return updateOrderStatus(data.id, data.status, {
+      allowCallOverride: allowOverride,
+      isManager,
+    });
+  });
+
+// ——— Delivery / riders ———
+
+export const fetchRiders = createServerFn({ method: "GET" }).handler(async () => {
+  await requireStaffOrAdmin();
+  return listRiders();
+});
+
+export const assignOrderRider = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      orderId: z.number().int().positive(),
+      riderId: z.number().int().positive(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return assignRiderToOrder(data.orderId, data.riderId);
+  });
+
+export const handoffOrderToRider = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    return markOrderPickedUp(data.orderId, { staffId: user.userId });
+  });
+
+export const fetchRiderBoard = createServerFn({ method: "GET" })
+  .inputValidator(
+    z
+      .object({
+        recentPage: z.number().int().positive().optional(),
+        recentPageSize: z.number().int().positive().max(50).optional(),
+        q: z.string().max(120).optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireRider();
+    return listRiderBoard(user.userId, {
+      recentPage: data?.recentPage,
+      recentPageSize: data?.recentPageSize,
+      q: data?.q,
+    });
+  });
+
+export const riderTakeOrder = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireRider();
+    return riderAcceptOrder(data.orderId, user.userId);
+  });
+
+export const riderPickupOrder = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireRider();
+    return markOrderPickedUp(data.orderId, { riderId: user.userId });
+  });
+
+export const riderPingLocation = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      orderId: z.number().int().positive(),
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireRider();
+    return updateRiderLocation(data.orderId, user.userId, data.lat, data.lng);
+  });
+
+export const riderDeliverOrder = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireRider();
+    return riderMarkDelivered(data.orderId, user.userId);
+  });
+
+export const fetchMyOrders = createServerFn({ method: "GET" }).handler(async () => {
+  const user = await requireCustomerAuth();
+  return listCustomerOrders(user.customerId);
+});
+
+export const fetchMyOrderTracking = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ orderNo: z.string().min(3).max(40) }))
+  .handler(async ({ data }) => {
+    const user = await requireCustomerAuth();
+    const order = await getCustomerOrderTracking(user.customerId, data.orderNo);
+    return { order, tracking: toTrackingPayload(order) };
+  });
+
+export const confirmOrderCall = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      orderId: z.number().int().positive(),
+      notes: z.string().min(3).max(2000),
+      outcome: z.enum(["reached", "no_answer", "confirmed", "issue"]).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaffOrAdmin();
+    return logOrderCall({
+      orderId: data.orderId,
+      staffId: user.userId,
+      staffName: user.name,
+      notes: data.notes,
+      outcome: data.outcome,
+    });
+  });
+
+export const fetchCatering = createServerFn({ method: "GET" })
+  .inputValidator(
+    z
+      .object({
+        status: z
+          .enum([
+            "all",
+            "open",
+            "reminders",
+            "new",
+            "contacted",
+            "quoted",
+            "won",
+            "lost",
+            "closed",
+          ])
+          .optional(),
+        q: z.string().max(120).optional(),
+        page: z.number().int().positive().optional(),
+        pageSize: z.number().int().positive().max(100).optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return listCateringEnquiries({
+      status: data?.status ?? "all",
+      q: data?.q,
+      page: data?.page ?? 1,
+      pageSize: data?.pageSize ?? 25,
+    });
+  });
+
+export const setCateringStatus = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["new", "contacted", "quoted", "won", "lost", "closed"]),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return updateCateringStatus(data.id, data.status);
+  });
+
+export const updateCatering = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["new", "contacted", "quoted", "won", "lost", "closed"]).optional(),
+      staffNotes: z.string().max(4000).nullable().optional(),
+      eventLocation: z.string().max(255).nullable().optional(),
+      reminderAt: z.string().max(32).nullable().optional(),
+      markContacted: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireStaffOrAdmin();
+    return updateCateringEnquiry(data);
+  });
+
+export const confirmOrderPayment = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ orderId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const user = await requireManagerOrAdmin();
+    return markOrderPaymentReceived({ orderId: data.orderId, staffId: user.userId });
+  });
+
+export const confirmFlutterwavePayment = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      transactionId: z.string().min(1).max(64),
+      txRef: z.string().max(64).optional(),
+    }),
+  )
+  .handler(async ({ data }) => confirmFlutterwaveCheckout(data));
+
+export const fetchLocations = createServerFn({ method: "GET" })
+  .inputValidator(
+    z
+      .object({
+        activeOnly: z.boolean().optional(),
+      })
+      .optional(),
+  )
+  .handler(async ({ data }) => listDeliveryLocations({ activeOnly: data?.activeOnly }));
+
+export const saveLocation = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      id: z.number().int().positive().optional(),
+      name: z.string().min(2).max(120),
+      active: z.boolean().optional(),
+      sortOrder: z.number().int().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    if (data.id) {
+      return updateDeliveryLocation({
+        id: data.id,
+        name: data.name,
+        active: data.active,
+        sortOrder: data.sortOrder,
+      });
+    }
+    return createDeliveryLocation(data.name);
+  });
+
+export const removeLocation = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return deleteDeliveryLocation(data.id);
+  });

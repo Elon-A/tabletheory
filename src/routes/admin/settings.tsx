@@ -1,0 +1,930 @@
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { PortalShell } from "@/components/portal/portal-shell";
+import {
+  fetchNotifications,
+  fetchSettings,
+  saveSettings,
+  testNotification,
+} from "@/lib/api/backend.functions";
+import type { AppSettings, NotificationRecord } from "@/lib/types";
+import { toast } from "sonner";
+import {
+  Bell,
+  CheckCircle2,
+  CircleAlert,
+  CreditCard,
+  KeyRound,
+  Store,
+  Copy,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/admin/settings")({
+  component: AdminSettings,
+});
+
+const adminRoute = getRouteApi("/admin");
+const NOTIF_PAGE_SIZE = 6;
+
+const labelClass =
+  "block text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground";
+const inputClass =
+  "mt-1.5 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-foreground/20";
+
+type TabId = "store" | "payments" | "signin" | "alerts";
+
+function AdminSettings() {
+  const { user } = adminRoute.useRouteContext();
+  const canNotify = user.permissions.configureNotifications;
+  const isAdmin = user.permissions.isAdmin;
+  const [form, setForm] = useState<AppSettings | null>(null);
+  const [tab, setTab] = useState<TabId>("store");
+  const [busy, setBusy] = useState(false);
+  const [notifs, setNotifs] = useState<NotificationRecord[]>([]);
+  const [notifPage, setNotifPage] = useState(0);
+  const [testTo, setTestTo] = useState("");
+  const [flwSecretInput, setFlwSecretInput] = useState("");
+  const [googleSecretInput, setGoogleSecretInput] = useState("");
+  const [metaSecretInput, setMetaSecretInput] = useState("");
+
+  useEffect(() => {
+    Promise.all([fetchSettings(), fetchNotifications().catch(() => [])])
+      .then(([s, n]) => {
+        setForm(s);
+        setNotifs(n as NotificationRecord[]);
+        setNotifPage(0);
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Failed to load settings"));
+  }, []);
+
+  const tabs = useMemo(() => {
+    const list: { id: TabId; label: string; icon: typeof Store; hint?: string }[] = [
+      { id: "store", label: "Store", icon: Store },
+    ];
+    if (isAdmin) {
+      list.push({ id: "payments", label: "Payments", icon: CreditCard });
+      list.push({ id: "signin", label: "Sign-in", icon: KeyRound });
+    }
+    if (canNotify) list.push({ id: "alerts", label: "Alerts", icon: Bell });
+    return list;
+  }, [canNotify, isAdmin]);
+
+  const notifPages = Math.max(1, Math.ceil(notifs.length / NOTIF_PAGE_SIZE));
+  const pageNotifs = useMemo(() => {
+    const start = notifPage * NOTIF_PAGE_SIZE;
+    return notifs.slice(start, start + NOTIF_PAGE_SIZE);
+  }, [notifs, notifPage]);
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+
+  const persist = async (patch: Parameters<typeof saveSettings>[0]["data"], label: string) => {
+    setBusy(true);
+    try {
+      const next = await saveSettings({ data: patch });
+      setForm(next);
+      toast.success(`${label} saved.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Save failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyUri = async (uri: string) => {
+    try {
+      await navigator.clipboard.writeText(uri);
+      toast.success("Redirect URI copied.");
+    } catch {
+      toast.error("Could not copy.");
+    }
+  };
+
+  if (!form) {
+    return (
+      <PortalShell role="admin" title="Settings">
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </PortalShell>
+    );
+  }
+
+  return (
+    <PortalShell role="admin" title="Settings">
+      <div className="max-w-4xl space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
+              Kitchen control
+            </p>
+            <h1 className="font-display text-2xl font-medium tracking-tight mt-1">
+              How Table Theory runs
+            </h1>
+          </div>
+          <StatusStrip form={form} isAdmin={isAdmin} />
+        </div>
+
+        <div className="flex gap-1 p-1 rounded-2xl bg-surface ring-1 ring-hairline overflow-x-auto">
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors",
+                  tab === t.id
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className="size-3.5 opacity-70" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {tab === "store" && (
+          <Panel
+            title="Storefront"
+            subtitle="Currency, contacts, COD limits, and Maps for customer tracking."
+            busy={busy}
+            onSave={() =>
+              void persist(
+                {
+                  currencyCode: form.currencyCode,
+                  currencySymbol: form.currencySymbol,
+                  currencyDecimals: form.currencyDecimals,
+                  acceptingOrders: form.acceptingOrders,
+                  merchantCode: form.merchantCode,
+                  kitchenPhone: form.kitchenPhone,
+                  whatsappPhone: form.whatsappPhone,
+                  siteName: form.siteName,
+                  requireCallForCodNew: form.requireCallForCodNew,
+                  codMaxQuantity: form.codMaxQuantity,
+                  googleMapsBrowserKey: form.googleMapsBrowserKey,
+                },
+                "Store",
+              )
+            }
+          >
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Field
+                label="Currency"
+                value={form.currencyCode}
+                onChange={(v) => setForm({ ...form, currencyCode: v.toUpperCase() })}
+              />
+              <Field
+                label="Symbol"
+                value={form.currencySymbol}
+                onChange={(v) => setForm({ ...form, currencySymbol: v })}
+              />
+              <div>
+                <label className={labelClass}>Decimals</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={4}
+                  value={form.currencyDecimals}
+                  onChange={(e) =>
+                    setForm({ ...form, currencyDecimals: Number(e.target.value) })
+                  }
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <Field
+              label="Site name"
+              value={form.siteName}
+              onChange={(v) => setForm({ ...form, siteName: v })}
+            />
+            <Field
+              label="MoMo merchant code"
+              value={form.merchantCode}
+              onChange={(v) => setForm({ ...form, merchantCode: v })}
+            />
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field
+                label="Kitchen phone"
+                value={form.kitchenPhone}
+                onChange={(v) => setForm({ ...form, kitchenPhone: v })}
+              />
+              <Field
+                label="Public WhatsApp"
+                value={form.whatsappPhone}
+                onChange={(v) => setForm({ ...form, whatsappPhone: v })}
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Toggle
+                label="Accepting orders"
+                checked={form.acceptingOrders}
+                onChange={(v) => setForm({ ...form, acceptingOrders: v })}
+              />
+              <Toggle
+                label="Call notes for first COD"
+                checked={form.requireCallForCodNew}
+                onChange={(v) => setForm({ ...form, requireCallForCodNew: v })}
+              />
+            </div>
+            <div className="max-w-[10rem]">
+              <label className={labelClass}>COD max plates</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={form.codMaxQuantity}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    codMaxQuantity: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
+                  })
+                }
+                className={inputClass}
+              />
+            </div>
+            <Field
+              label="Google Maps browser key"
+              value={form.googleMapsBrowserKey}
+              onChange={(v) => setForm({ ...form, googleMapsBrowserKey: v })}
+              placeholder="AIza… (Maps JavaScript API)"
+            />
+            <p className="text-[11px] text-muted-foreground -mt-2">
+              Used on customer order tracking. Restrict the key to your domain in Google Cloud.
+            </p>
+          </Panel>
+        )}
+
+        {tab === "payments" && isAdmin && (
+          <Panel
+            title="Flutterwave"
+            subtitle="Card and Uganda MoMo online checkout. Paste public + secret keys, then enable."
+            busy={busy}
+            onSave={() =>
+              void (async () => {
+                setBusy(true);
+                try {
+                  const next = await saveSettings({
+                    data: {
+                      flutterwaveEnabled: form.flutterwaveEnabled,
+                      flutterwavePublicKey: form.flutterwavePublicKey,
+                      ...(flwSecretInput.trim()
+                        ? { flutterwaveSecretKey: flwSecretInput.trim() }
+                        : {}),
+                    },
+                  });
+                  setForm(next);
+                  setFlwSecretInput("");
+                  toast.success("Payments saved.");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Save failed.");
+                } finally {
+                  setBusy(false);
+                }
+              })()
+            }
+          >
+            <ReadyBanner
+              ready={form.flutterwaveEnabled && form.flutterwaveSecretConfigured}
+              readyLabel="Online payments live on checkout"
+              missingLabel="Needs: enable toggle + secret key saved"
+            />
+            <Toggle
+              label="Enable Flutterwave"
+              checked={form.flutterwaveEnabled}
+              onChange={(v) => setForm({ ...form, flutterwaveEnabled: v })}
+            />
+            <Field
+              label="Public key"
+              value={form.flutterwavePublicKey}
+              onChange={(v) => setForm({ ...form, flutterwavePublicKey: v })}
+              placeholder="FLWPUBK_…"
+            />
+            <SecretField
+              configured={form.flutterwaveSecretConfigured}
+              value={flwSecretInput}
+              onChange={setFlwSecretInput}
+              placeholder="FLWSECK_…"
+            />
+          </Panel>
+        )}
+
+        {tab === "signin" && isAdmin && (
+          <div className="space-y-4">
+            <Panel
+              title="Google"
+              subtitle="Customers need Client ID and Client secret — the enable switch alone is not enough."
+              busy={busy}
+              onSave={() =>
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    const next = await saveSettings({
+                      data: {
+                        googleAuthEnabled: form.googleAuthEnabled,
+                        googleClientId: form.googleClientId,
+                        ...(googleSecretInput.trim()
+                          ? { googleClientSecret: googleSecretInput.trim() }
+                          : {}),
+                      },
+                    });
+                    setForm(next);
+                    setGoogleSecretInput("");
+                    toast.success("Google sign-in saved.");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Save failed.");
+                  } finally {
+                    setBusy(false);
+                  }
+                })()
+              }
+            >
+              <ReadyBanner
+                ready={form.googleAuthReady}
+                readyLabel="Google button shows on /account"
+                missingLabel="Fill Client ID + Client secret, enable, then Save"
+              />
+              <Toggle
+                label="Enable Google"
+                checked={form.googleAuthEnabled}
+                onChange={(v) => setForm({ ...form, googleAuthEnabled: v })}
+              />
+              <Field
+                label="Client ID"
+                value={form.googleClientId}
+                onChange={(v) => setForm({ ...form, googleClientId: v })}
+                placeholder="….apps.googleusercontent.com"
+              />
+              <SecretField
+                configured={form.googleSecretConfigured}
+                value={googleSecretInput}
+                onChange={setGoogleSecretInput}
+                placeholder="GOCSPX-…"
+              />
+              <RedirectRow
+                uri={`${origin}/auth/google/callback`}
+                onCopy={() => void copyUri(`${origin}/auth/google/callback`)}
+              />
+            </Panel>
+
+            <Panel
+              title="Facebook & Instagram"
+              subtitle="One Meta App ID + App secret powers both. Enable each network you want on /account."
+              busy={busy}
+              onSave={() =>
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    const next = await saveSettings({
+                      data: {
+                        facebookAuthEnabled: form.facebookAuthEnabled,
+                        instagramAuthEnabled: form.instagramAuthEnabled,
+                        facebookAppId: form.facebookAppId,
+                        ...(metaSecretInput.trim()
+                          ? { facebookAppSecret: metaSecretInput.trim() }
+                          : {}),
+                      },
+                    });
+                    setForm(next);
+                    setMetaSecretInput("");
+                    toast.success("Meta sign-in saved.");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Save failed.");
+                  } finally {
+                    setBusy(false);
+                  }
+                })()
+              }
+            >
+              <div className="grid sm:grid-cols-2 gap-2">
+                <ReadyBanner
+                  ready={form.facebookAuthReady}
+                  readyLabel="Facebook live"
+                  missingLabel="Facebook not ready"
+                  compact
+                />
+                <ReadyBanner
+                  ready={form.instagramAuthReady}
+                  readyLabel="Instagram live"
+                  missingLabel="Instagram not ready"
+                  compact
+                />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Toggle
+                  label="Enable Facebook"
+                  checked={form.facebookAuthEnabled}
+                  onChange={(v) => setForm({ ...form, facebookAuthEnabled: v })}
+                />
+                <Toggle
+                  label="Enable Instagram"
+                  checked={form.instagramAuthEnabled}
+                  onChange={(v) => setForm({ ...form, instagramAuthEnabled: v })}
+                />
+              </div>
+              <Field
+                label="Meta App ID"
+                value={form.facebookAppId}
+                onChange={(v) => setForm({ ...form, facebookAppId: v })}
+                placeholder="App ID"
+              />
+              <SecretField
+                configured={form.facebookSecretConfigured}
+                value={metaSecretInput}
+                onChange={setMetaSecretInput}
+                placeholder="App Secret"
+              />
+              <RedirectRow
+                uri={`${origin}/auth/facebook/callback`}
+                onCopy={() => void copyUri(`${origin}/auth/facebook/callback`)}
+              />
+              <RedirectRow
+                uri={`${origin}/auth/instagram/callback`}
+                onCopy={() => void copyUri(`${origin}/auth/instagram/callback`)}
+              />
+            </Panel>
+          </div>
+        )}
+
+        {tab === "alerts" && canNotify && (
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
+            <Panel
+              title="Order alerts"
+              subtitle="WhatsApp / email webhooks when a plate is reserved."
+              busy={busy}
+              onSave={() =>
+                void persist(
+                  {
+                    notifyWhatsappEnabled: form.notifyWhatsappEnabled,
+                    notifyEmailEnabled: form.notifyEmailEnabled,
+                    notifyOnNewOrder: form.notifyOnNewOrder,
+                    notifyCustomerWhatsapp: form.notifyCustomerWhatsapp,
+                    notifyTeamWhatsapp: form.notifyTeamWhatsapp,
+                    notifyTeamEmail: form.notifyTeamEmail,
+                    whatsappMode: form.whatsappMode,
+                    whatsappWebhookUrl: form.whatsappWebhookUrl,
+                    whatsappApiToken: form.whatsappApiToken,
+                    emailMode: form.emailMode,
+                    emailWebhookUrl: form.emailWebhookUrl,
+                    emailFrom: form.emailFrom,
+                    teamNotifyEmail: form.teamNotifyEmail,
+                    teamNotifyWhatsapp: form.teamNotifyWhatsapp,
+                    whatsappTemplateCustomer: form.whatsappTemplateCustomer,
+                    whatsappTemplateTeam: form.whatsappTemplateTeam,
+                    emailTemplateSubject: form.emailTemplateSubject,
+                    emailTemplateBody: form.emailTemplateBody,
+                  },
+                  "Alerts",
+                )
+              }
+            >
+              <div className="grid sm:grid-cols-2 gap-2">
+                <Toggle
+                  label="WhatsApp channel"
+                  checked={form.notifyWhatsappEnabled}
+                  onChange={(v) => setForm({ ...form, notifyWhatsappEnabled: v })}
+                />
+                <Toggle
+                  label="Email channel"
+                  checked={form.notifyEmailEnabled}
+                  onChange={(v) => setForm({ ...form, notifyEmailEnabled: v })}
+                />
+                <Toggle
+                  label="On new order"
+                  checked={form.notifyOnNewOrder}
+                  onChange={(v) => setForm({ ...form, notifyOnNewOrder: v })}
+                />
+                <Toggle
+                  label="Customer WhatsApp"
+                  checked={form.notifyCustomerWhatsapp}
+                  onChange={(v) => setForm({ ...form, notifyCustomerWhatsapp: v })}
+                />
+                <Toggle
+                  label="Team WhatsApp"
+                  checked={form.notifyTeamWhatsapp}
+                  onChange={(v) => setForm({ ...form, notifyTeamWhatsapp: v })}
+                />
+                <Toggle
+                  label="Team email"
+                  checked={form.notifyTeamEmail}
+                  onChange={(v) => setForm({ ...form, notifyTeamEmail: v })}
+                />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <SelectField
+                  label="WhatsApp mode"
+                  value={form.whatsappMode}
+                  onChange={(v) =>
+                    setForm({ ...form, whatsappMode: v as "webhook" | "log_only" })
+                  }
+                />
+                <SelectField
+                  label="Email mode"
+                  value={form.emailMode}
+                  onChange={(v) =>
+                    setForm({ ...form, emailMode: v as "webhook" | "log_only" })
+                  }
+                />
+              </div>
+              <Field
+                label="WhatsApp webhook"
+                value={form.whatsappWebhookUrl}
+                onChange={(v) => setForm({ ...form, whatsappWebhookUrl: v })}
+                placeholder="https://…"
+              />
+              <Field
+                label="WhatsApp token"
+                value={form.whatsappApiToken}
+                onChange={(v) => setForm({ ...form, whatsappApiToken: v })}
+              />
+              <Field
+                label="Email webhook"
+                value={form.emailWebhookUrl}
+                onChange={(v) => setForm({ ...form, emailWebhookUrl: v })}
+                placeholder="https://…"
+              />
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Field
+                  label="From email"
+                  value={form.emailFrom}
+                  onChange={(v) => setForm({ ...form, emailFrom: v })}
+                />
+                <Field
+                  label="Team email"
+                  value={form.teamNotifyEmail}
+                  onChange={(v) => setForm({ ...form, teamNotifyEmail: v })}
+                />
+              </div>
+              <Field
+                label="Team WhatsApp"
+                value={form.teamNotifyWhatsapp}
+                onChange={(v) => setForm({ ...form, teamNotifyWhatsapp: v })}
+              />
+              <details className="rounded-xl bg-surface ring-1 ring-hairline px-4 py-3">
+                <summary className="text-sm font-medium cursor-pointer">Message templates</summary>
+                <div className="mt-3 space-y-3">
+                  <p className="text-[11px] text-muted-foreground font-mono">
+                    {"{{name}} {{orderNo}} {{total}} {{phone}} {{meal}} {{payment}} {{address}}"}
+                  </p>
+                  <TextArea
+                    label="Customer WhatsApp"
+                    value={form.whatsappTemplateCustomer}
+                    onChange={(v) => setForm({ ...form, whatsappTemplateCustomer: v })}
+                    rows={2}
+                  />
+                  <TextArea
+                    label="Team WhatsApp"
+                    value={form.whatsappTemplateTeam}
+                    onChange={(v) => setForm({ ...form, whatsappTemplateTeam: v })}
+                    rows={2}
+                  />
+                  <Field
+                    label="Email subject"
+                    value={form.emailTemplateSubject}
+                    onChange={(v) => setForm({ ...form, emailTemplateSubject: v })}
+                  />
+                  <TextArea
+                    label="Email body"
+                    value={form.emailTemplateBody}
+                    onChange={(v) => setForm({ ...form, emailTemplateBody: v })}
+                    rows={3}
+                  />
+                </div>
+              </details>
+              <div className="flex flex-wrap gap-2 items-end">
+                <div className="flex-1 min-w-[160px]">
+                  <label className={labelClass}>Test recipient</label>
+                  <input
+                    value={testTo}
+                    onChange={(e) => setTestTo(e.target.value)}
+                    className={inputClass}
+                    placeholder="phone or email"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void sendTest(testTo, "whatsapp", setNotifs, setNotifPage)
+                  }
+                  className="px-3 py-2.5 rounded-full ring-1 ring-hairline text-xs font-medium"
+                >
+                  Test WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void sendTest(testTo, "email", setNotifs, setNotifPage)}
+                  className="px-3 py-2.5 rounded-full ring-1 ring-hairline text-xs font-medium"
+                >
+                  Test email
+                </button>
+              </div>
+            </Panel>
+
+            <aside className="rounded-2xl ring-1 ring-hairline bg-card p-4 space-y-3 h-fit lg:sticky lg:top-24">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">Recent log</h3>
+                <span className="text-[10px] text-muted-foreground">{notifs.length}</span>
+              </div>
+              <div className="space-y-2 max-h-[28rem] overflow-y-auto">
+                {pageNotifs.map((n) => (
+                  <article
+                    key={n.id}
+                    className="rounded-xl bg-surface ring-1 ring-hairline px-3 py-2 text-[11px] space-y-0.5"
+                  >
+                    <div className="flex justify-between gap-2">
+                      <span className="capitalize font-medium">{n.channel}</span>
+                      <span className="text-muted-foreground">{n.status}</span>
+                    </div>
+                    <p className="text-muted-foreground break-all">{n.recipient}</p>
+                  </article>
+                ))}
+                {notifs.length === 0 && (
+                  <p className="text-xs text-muted-foreground text-center py-6">No sends yet.</p>
+                )}
+              </div>
+              {notifs.length > NOTIF_PAGE_SIZE && (
+                <div className="flex justify-between text-[11px] pt-2 border-t border-hairline">
+                  <button
+                    type="button"
+                    disabled={notifPage <= 0}
+                    onClick={() => setNotifPage((p) => Math.max(0, p - 1))}
+                    className="disabled:opacity-40"
+                  >
+                    Prev
+                  </button>
+                  <span className="text-muted-foreground">
+                    {notifPage + 1}/{notifPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={notifPage >= notifPages - 1}
+                    onClick={() => setNotifPage((p) => Math.min(notifPages - 1, p + 1))}
+                    className="disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </aside>
+          </div>
+        )}
+      </div>
+    </PortalShell>
+  );
+}
+
+async function sendTest(
+  testTo: string,
+  channel: "whatsapp" | "email",
+  setNotifs: (n: NotificationRecord[]) => void,
+  setNotifPage: (n: number) => void,
+) {
+  if (!testTo.trim()) {
+    toast.error("Enter a test recipient.");
+    return;
+  }
+  try {
+    await testNotification({ data: { channel, recipient: testTo.trim() } });
+    toast.success(`Test ${channel} queued.`);
+    setNotifs(await fetchNotifications());
+    setNotifPage(0);
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : "Test failed.");
+  }
+}
+
+function StatusStrip({ form, isAdmin }: { form: AppSettings; isAdmin: boolean }) {
+  const chips = [
+    { ok: form.acceptingOrders, label: form.acceptingOrders ? "Orders on" : "Orders paused" },
+  ];
+  if (isAdmin) {
+    chips.push(
+      {
+        ok: form.flutterwaveEnabled && form.flutterwaveSecretConfigured,
+        label: "Pay",
+      },
+      { ok: form.googleAuthReady, label: "Google" },
+      { ok: form.facebookAuthReady, label: "FB" },
+      { ok: form.instagramAuthReady, label: "IG" },
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {chips.map((c) => (
+        <span
+          key={c.label}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium uppercase tracking-wide",
+            c.ok
+              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "bg-muted text-muted-foreground",
+          )}
+        >
+          {c.ok ? <CheckCircle2 className="size-3" /> : <CircleAlert className="size-3" />}
+          {c.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Panel({
+  title,
+  subtitle,
+  children,
+  busy,
+  onSave,
+}: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+  busy: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <section className="rounded-2xl ring-1 ring-hairline bg-card overflow-hidden">
+      <div className="px-5 py-4 border-b border-hairline flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg font-medium">{title}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5 max-w-xl">{subtitle}</p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onSave}
+          className="shrink-0 px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-60"
+        >
+          {busy ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <div className="p-5 space-y-4">{children}</div>
+    </section>
+  );
+}
+
+function ReadyBanner({
+  ready,
+  readyLabel,
+  missingLabel,
+  compact,
+}: {
+  ready: boolean;
+  readyLabel: string;
+  missingLabel: string;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs",
+        ready
+          ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+          : "bg-amber-500/10 text-amber-900 dark:text-amber-200",
+        compact && "py-2",
+      )}
+    >
+      {ready ? (
+        <CheckCircle2 className="size-3.5 mt-0.5 shrink-0" />
+      ) : (
+        <CircleAlert className="size-3.5 mt-0.5 shrink-0" />
+      )}
+      <span>{ready ? readyLabel : missingLabel}</span>
+    </div>
+  );
+}
+
+function RedirectRow({ uri, onCopy }: { uri: string; onCopy: () => void }) {
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-surface ring-1 ring-hairline px-3 py-2">
+      <code className="flex-1 text-[10px] font-mono text-foreground break-all">{uri}</code>
+      <button
+        type="button"
+        onClick={onCopy}
+        className="shrink-0 p-1.5 rounded-lg hover:bg-background"
+        title="Copy"
+      >
+        <Copy className="size-3.5 text-muted-foreground" />
+      </button>
+    </div>
+  );
+}
+
+function SecretField({
+  configured,
+  value,
+  onChange,
+  placeholder,
+}: {
+  configured: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div>
+      <label className={labelClass}>Secret</label>
+      <input
+        type="password"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={configured ? "Saved — paste a new secret to replace" : placeholder}
+        className={inputClass}
+        autoComplete="new-password"
+      />
+      <p className="text-[11px] text-muted-foreground mt-1">
+        {configured ? "Secret on file." : "Required — paste once and Save."}
+      </p>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div>
+      <label className={labelClass}>{label}</label>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={inputClass}
+      />
+    </div>
+  );
+}
+
+function TextArea({
+  label,
+  value,
+  onChange,
+  rows,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  rows: number;
+}) {
+  return (
+    <div>
+      <label className={labelClass}>{label}</label>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={rows}
+        className={cn(inputClass, "resize-none")}
+      />
+    </div>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label className={labelClass}>{label}</label>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+        <option value="webhook">Webhook (live)</option>
+        <option value="log_only">Log only</option>
+      </select>
+    </div>
+  );
+}
+
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2.5 text-sm rounded-xl bg-surface ring-1 ring-hairline px-3 py-2.5 cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="size-4"
+      />
+      {label}
+    </label>
+  );
+}

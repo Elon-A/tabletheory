@@ -10,26 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as StaffRouteImport } from './routes/staff'
+import { Route as RiderRouteImport } from './routes/rider'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as CateringRouteImport } from './routes/catering'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StaffIndexRouteImport } from './routes/staff/index'
+import { Route as RiderIndexRouteImport } from './routes/rider/index'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as StaffSettingsRouteImport } from './routes/staff/settings'
 import { Route as StaffCustomersRouteImport } from './routes/staff/customers'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as AdminStaffRouteImport } from './routes/admin/staff'
+import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminPromosRouteImport } from './routes/admin/promos'
 import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
 import { Route as AdminMealsRouteImport } from './routes/admin/meals'
+import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
 import { Route as AdminFeedbackRouteImport } from './routes/admin/feedback'
 import { Route as AdminCustomersRouteImport } from './routes/admin/customers'
+import { Route as AdminCateringRouteImport } from './routes/admin/catering'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
+import { Route as AccountOrdersRouteImport } from './routes/account.orders'
+import { Route as AuthInstagramCallbackRouteImport } from './routes/auth.instagram.callback'
+import { Route as AuthGoogleCallbackRouteImport } from './routes/auth.google.callback'
+import { Route as AuthFacebookCallbackRouteImport } from './routes/auth.facebook.callback'
+import { Route as AccountOrdersOrderNoRouteImport } from './routes/account.orders.$orderNo'
 
 const StaffRoute = StaffRouteImport.update({
   id: '/staff',
   path: '/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RiderRoute = RiderRouteImport.update({
+  id: '/rider',
+  path: '/rider',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortalRoute = PortalRouteImport.update({
@@ -47,6 +64,11 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -57,6 +79,11 @@ const StaffIndexRoute = StaffIndexRouteImport.update({
   path: '/',
   getParentRoute: () => StaffRoute,
 } as any)
+const RiderIndexRoute = RiderIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RiderRoute,
+} as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
   id: '/blog/',
   path: '/blog/',
@@ -66,6 +93,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AdminRoute,
+} as any)
+const StaffSettingsRoute = StaffSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => StaffRoute,
 } as any)
 const StaffCustomersRoute = StaffCustomersRouteImport.update({
   id: '/customers',
@@ -80,6 +112,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
 const AdminStaffRoute = AdminStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminPromosRoute = AdminPromosRouteImport.update({
@@ -97,6 +134,11 @@ const AdminMealsRoute = AdminMealsRouteImport.update({
   path: '/meals',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLocationsRoute = AdminLocationsRouteImport.update({
+  id: '/locations',
+  path: '/locations',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminFeedbackRoute = AdminFeedbackRouteImport.update({
   id: '/feedback',
   path: '/feedback',
@@ -107,134 +149,239 @@ const AdminCustomersRoute = AdminCustomersRouteImport.update({
   path: '/customers',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCateringRoute = AdminCateringRouteImport.update({
+  id: '/catering',
+  path: '/catering',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
   getParentRoute: () => AdminRoute,
 } as any)
+const AccountOrdersRoute = AccountOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => AccountRoute,
+} as any)
+const AuthInstagramCallbackRoute = AuthInstagramCallbackRouteImport.update({
+  id: '/auth/instagram/callback',
+  path: '/auth/instagram/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthGoogleCallbackRoute = AuthGoogleCallbackRouteImport.update({
+  id: '/auth/google/callback',
+  path: '/auth/google/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthFacebookCallbackRoute = AuthFacebookCallbackRouteImport.update({
+  id: '/auth/facebook/callback',
+  path: '/auth/facebook/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountOrdersOrderNoRoute = AccountOrdersOrderNoRouteImport.update({
+  id: '/$orderNo',
+  path: '/$orderNo',
+  getParentRoute: () => AccountOrdersRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/catering': typeof CateringRoute
   '/portal': typeof PortalRoute
+  '/rider': typeof RiderRouteWithChildren
   '/staff': typeof StaffRouteWithChildren
+  '/account/orders': typeof AccountOrdersRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/catering': typeof AdminCateringRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/feedback': typeof AdminFeedbackRoute
+  '/admin/locations': typeof AdminLocationsRoute
   '/admin/meals': typeof AdminMealsRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/promos': typeof AdminPromosRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/staff/customers': typeof StaffCustomersRoute
+  '/staff/settings': typeof StaffSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/blog/': typeof BlogIndexRoute
+  '/rider/': typeof RiderIndexRoute
   '/staff/': typeof StaffIndexRoute
+  '/account/orders/$orderNo': typeof AccountOrdersOrderNoRoute
+  '/auth/facebook/callback': typeof AuthFacebookCallbackRoute
+  '/auth/google/callback': typeof AuthGoogleCallbackRoute
+  '/auth/instagram/callback': typeof AuthInstagramCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRouteWithChildren
   '/catering': typeof CateringRoute
   '/portal': typeof PortalRoute
+  '/account/orders': typeof AccountOrdersRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/catering': typeof AdminCateringRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/feedback': typeof AdminFeedbackRoute
+  '/admin/locations': typeof AdminLocationsRoute
   '/admin/meals': typeof AdminMealsRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/promos': typeof AdminPromosRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/staff/customers': typeof StaffCustomersRoute
+  '/staff/settings': typeof StaffSettingsRoute
   '/admin': typeof AdminIndexRoute
   '/blog': typeof BlogIndexRoute
+  '/rider': typeof RiderIndexRoute
   '/staff': typeof StaffIndexRoute
+  '/account/orders/$orderNo': typeof AccountOrdersOrderNoRoute
+  '/auth/facebook/callback': typeof AuthFacebookCallbackRoute
+  '/auth/google/callback': typeof AuthGoogleCallbackRoute
+  '/auth/instagram/callback': typeof AuthInstagramCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/catering': typeof CateringRoute
   '/portal': typeof PortalRoute
+  '/rider': typeof RiderRouteWithChildren
   '/staff': typeof StaffRouteWithChildren
+  '/account/orders': typeof AccountOrdersRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/catering': typeof AdminCateringRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/feedback': typeof AdminFeedbackRoute
+  '/admin/locations': typeof AdminLocationsRoute
   '/admin/meals': typeof AdminMealsRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/promos': typeof AdminPromosRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/staff/customers': typeof StaffCustomersRoute
+  '/staff/settings': typeof StaffSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/blog/': typeof BlogIndexRoute
+  '/rider/': typeof RiderIndexRoute
   '/staff/': typeof StaffIndexRoute
+  '/account/orders/$orderNo': typeof AccountOrdersOrderNoRoute
+  '/auth/facebook/callback': typeof AuthFacebookCallbackRoute
+  '/auth/google/callback': typeof AuthGoogleCallbackRoute
+  '/auth/instagram/callback': typeof AuthInstagramCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/admin'
     | '/catering'
     | '/portal'
+    | '/rider'
     | '/staff'
+    | '/account/orders'
     | '/admin/analytics'
+    | '/admin/catering'
     | '/admin/customers'
     | '/admin/feedback'
+    | '/admin/locations'
     | '/admin/meals'
     | '/admin/orders'
     | '/admin/promos'
+    | '/admin/settings'
     | '/admin/staff'
     | '/blog/$slug'
     | '/staff/customers'
+    | '/staff/settings'
     | '/admin/'
     | '/blog/'
+    | '/rider/'
     | '/staff/'
+    | '/account/orders/$orderNo'
+    | '/auth/facebook/callback'
+    | '/auth/google/callback'
+    | '/auth/instagram/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
     | '/catering'
     | '/portal'
+    | '/account/orders'
     | '/admin/analytics'
+    | '/admin/catering'
     | '/admin/customers'
     | '/admin/feedback'
+    | '/admin/locations'
     | '/admin/meals'
     | '/admin/orders'
     | '/admin/promos'
+    | '/admin/settings'
     | '/admin/staff'
     | '/blog/$slug'
     | '/staff/customers'
+    | '/staff/settings'
     | '/admin'
     | '/blog'
+    | '/rider'
     | '/staff'
+    | '/account/orders/$orderNo'
+    | '/auth/facebook/callback'
+    | '/auth/google/callback'
+    | '/auth/instagram/callback'
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/admin'
     | '/catering'
     | '/portal'
+    | '/rider'
     | '/staff'
+    | '/account/orders'
     | '/admin/analytics'
+    | '/admin/catering'
     | '/admin/customers'
     | '/admin/feedback'
+    | '/admin/locations'
     | '/admin/meals'
     | '/admin/orders'
     | '/admin/promos'
+    | '/admin/settings'
     | '/admin/staff'
     | '/blog/$slug'
     | '/staff/customers'
+    | '/staff/settings'
     | '/admin/'
     | '/blog/'
+    | '/rider/'
     | '/staff/'
+    | '/account/orders/$orderNo'
+    | '/auth/facebook/callback'
+    | '/auth/google/callback'
+    | '/auth/instagram/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
   CateringRoute: typeof CateringRoute
   PortalRoute: typeof PortalRoute
+  RiderRoute: typeof RiderRouteWithChildren
   StaffRoute: typeof StaffRouteWithChildren
   BlogSlugRoute: typeof BlogSlugRoute
   BlogIndexRoute: typeof BlogIndexRoute
+  AuthFacebookCallbackRoute: typeof AuthFacebookCallbackRoute
+  AuthGoogleCallbackRoute: typeof AuthGoogleCallbackRoute
+  AuthInstagramCallbackRoute: typeof AuthInstagramCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -244,6 +391,13 @@ declare module '@tanstack/react-router' {
       path: '/staff'
       fullPath: '/staff'
       preLoaderRoute: typeof StaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rider': {
+      id: '/rider'
+      path: '/rider'
+      fullPath: '/rider'
+      preLoaderRoute: typeof RiderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portal': {
@@ -267,6 +421,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -281,6 +442,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffIndexRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/rider/': {
+      id: '/rider/'
+      path: '/'
+      fullPath: '/rider/'
+      preLoaderRoute: typeof RiderIndexRouteImport
+      parentRoute: typeof RiderRoute
+    }
     '/blog/': {
       id: '/blog/'
       path: '/blog'
@@ -294,6 +462,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/staff/settings': {
+      id: '/staff/settings'
+      path: '/settings'
+      fullPath: '/staff/settings'
+      preLoaderRoute: typeof StaffSettingsRouteImport
+      parentRoute: typeof StaffRoute
     }
     '/staff/customers': {
       id: '/staff/customers'
@@ -314,6 +489,13 @@ declare module '@tanstack/react-router' {
       path: '/staff'
       fullPath: '/admin/staff'
       preLoaderRoute: typeof AdminStaffRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/promos': {
@@ -337,6 +519,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminMealsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/locations': {
+      id: '/admin/locations'
+      path: '/locations'
+      fullPath: '/admin/locations'
+      preLoaderRoute: typeof AdminLocationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/feedback': {
       id: '/admin/feedback'
       path: '/feedback'
@@ -351,6 +540,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCustomersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/catering': {
+      id: '/admin/catering'
+      path: '/catering'
+      fullPath: '/admin/catering'
+      preLoaderRoute: typeof AdminCateringRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/analytics': {
       id: '/admin/analytics'
       path: '/analytics'
@@ -358,40 +554,116 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAnalyticsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/account/orders': {
+      id: '/account/orders'
+      path: '/orders'
+      fullPath: '/account/orders'
+      preLoaderRoute: typeof AccountOrdersRouteImport
+      parentRoute: typeof AccountRoute
+    }
+    '/auth/instagram/callback': {
+      id: '/auth/instagram/callback'
+      path: '/auth/instagram/callback'
+      fullPath: '/auth/instagram/callback'
+      preLoaderRoute: typeof AuthInstagramCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/google/callback': {
+      id: '/auth/google/callback'
+      path: '/auth/google/callback'
+      fullPath: '/auth/google/callback'
+      preLoaderRoute: typeof AuthGoogleCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/facebook/callback': {
+      id: '/auth/facebook/callback'
+      path: '/auth/facebook/callback'
+      fullPath: '/auth/facebook/callback'
+      preLoaderRoute: typeof AuthFacebookCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account/orders/$orderNo': {
+      id: '/account/orders/$orderNo'
+      path: '/$orderNo'
+      fullPath: '/account/orders/$orderNo'
+      preLoaderRoute: typeof AccountOrdersOrderNoRouteImport
+      parentRoute: typeof AccountOrdersRoute
+    }
   }
 }
 
+interface AccountOrdersRouteChildren {
+  AccountOrdersOrderNoRoute: typeof AccountOrdersOrderNoRoute
+}
+
+const AccountOrdersRouteChildren: AccountOrdersRouteChildren = {
+  AccountOrdersOrderNoRoute: AccountOrdersOrderNoRoute,
+}
+
+const AccountOrdersRouteWithChildren = AccountOrdersRoute._addFileChildren(
+  AccountOrdersRouteChildren,
+)
+
+interface AccountRouteChildren {
+  AccountOrdersRoute: typeof AccountOrdersRouteWithChildren
+}
+
+const AccountRouteChildren: AccountRouteChildren = {
+  AccountOrdersRoute: AccountOrdersRouteWithChildren,
+}
+
+const AccountRouteWithChildren =
+  AccountRoute._addFileChildren(AccountRouteChildren)
+
 interface AdminRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
+  AdminCateringRoute: typeof AdminCateringRoute
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminFeedbackRoute: typeof AdminFeedbackRoute
+  AdminLocationsRoute: typeof AdminLocationsRoute
   AdminMealsRoute: typeof AdminMealsRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
   AdminPromosRoute: typeof AdminPromosRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
+  AdminCateringRoute: AdminCateringRoute,
   AdminCustomersRoute: AdminCustomersRoute,
   AdminFeedbackRoute: AdminFeedbackRoute,
+  AdminLocationsRoute: AdminLocationsRoute,
   AdminMealsRoute: AdminMealsRoute,
   AdminOrdersRoute: AdminOrdersRoute,
   AdminPromosRoute: AdminPromosRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface RiderRouteChildren {
+  RiderIndexRoute: typeof RiderIndexRoute
+}
+
+const RiderRouteChildren: RiderRouteChildren = {
+  RiderIndexRoute: RiderIndexRoute,
+}
+
+const RiderRouteWithChildren = RiderRoute._addFileChildren(RiderRouteChildren)
+
 interface StaffRouteChildren {
   StaffCustomersRoute: typeof StaffCustomersRoute
+  StaffSettingsRoute: typeof StaffSettingsRoute
   StaffIndexRoute: typeof StaffIndexRoute
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
   StaffCustomersRoute: StaffCustomersRoute,
+  StaffSettingsRoute: StaffSettingsRoute,
   StaffIndexRoute: StaffIndexRoute,
 }
 
@@ -399,12 +671,17 @@ const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
   CateringRoute: CateringRoute,
   PortalRoute: PortalRoute,
+  RiderRoute: RiderRouteWithChildren,
   StaffRoute: StaffRouteWithChildren,
   BlogSlugRoute: BlogSlugRoute,
   BlogIndexRoute: BlogIndexRoute,
+  AuthFacebookCallbackRoute: AuthFacebookCallbackRoute,
+  AuthGoogleCallbackRoute: AuthGoogleCallbackRoute,
+  AuthInstagramCallbackRoute: AuthInstagramCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

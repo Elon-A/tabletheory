@@ -67,7 +67,9 @@ export function MealModal({
             <div className="mt-auto pt-8 flex items-end justify-between">
               <div>
                 <p className="text-[11px] uppercase tracking-widest text-muted-foreground">Plate</p>
-                <p className="font-display text-2xl font-medium">${meal.price.toFixed(2)}</p>
+                <p className="font-display text-2xl font-medium">
+                  {meal.currency} {meal.price.toLocaleString()}
+                </p>
               </div>
               <button
                 onClick={() => onReserve(meal)}
