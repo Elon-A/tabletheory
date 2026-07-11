@@ -92,6 +92,7 @@ function Index() {
     instagramUrl: "https://www.instagram.com/",
     displayFont: "instrument-sans",
     bodyFont: "inter",
+    faviconUrl: "",
   };
   const meals: Meal[] = useMemo(() => {
     if (data?.meals?.length) return data.meals.map((m) => toUiMeal(m, settings));

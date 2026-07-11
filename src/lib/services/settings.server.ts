@@ -60,6 +60,7 @@ const DEFAULTS: AppSettings = {
   instagramAuthReady: false,
   googleMapsBrowserKey: "",
   instagramUrl: "https://www.instagram.com/",
+  faviconUrl: "",
   displayFont: DEFAULT_DISPLAY_FONT,
   bodyFont: DEFAULT_BODY_FONT,
 };
@@ -136,6 +137,7 @@ export async function getAppSettings(): Promise<AppSettings> {
     instagramAuthReady: false,
     googleMapsBrowserKey: map.google_maps_browser_key ?? "",
     instagramUrl: map.instagram_url ?? DEFAULTS.instagramUrl,
+    faviconUrl: (map.favicon_url ?? DEFAULTS.faviconUrl).trim(),
     displayFont: (() => {
       const raw = (map.display_font ?? DEFAULTS.displayFont).trim();
       return isValidDisplayFont(raw) ? raw : DEFAULTS.displayFont;
@@ -214,6 +216,7 @@ export type SettingsPatch = Partial<{
   facebookAppSecret: string;
   googleMapsBrowserKey: string;
   instagramUrl: string;
+  faviconUrl: string;
   displayFont: string;
   bodyFont: string;
 }>;
@@ -303,6 +306,7 @@ export async function updateAppSettings(patch: SettingsPatch) {
   if (patch.googleMapsBrowserKey !== undefined)
     pairs.push(["google_maps_browser_key", patch.googleMapsBrowserKey.trim()]);
   if (patch.instagramUrl !== undefined) pairs.push(["instagram_url", patch.instagramUrl.trim()]);
+  if (patch.faviconUrl !== undefined) pairs.push(["favicon_url", patch.faviconUrl.trim()]);
   if (patch.displayFont !== undefined) {
     const id = patch.displayFont.trim();
     if (!isValidDisplayFont(id)) throw new Error("Invalid display font.");

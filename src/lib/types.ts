@@ -64,6 +64,8 @@ export type AppSettings = {
   googleMapsBrowserKey: string;
   /** Public Instagram profile URL for the footer */
   instagramUrl: string;
+  /** Browser tab favicon path (e.g. /uploads/brand/favicon-….png) */
+  faviconUrl: string;
   /** Google Font id for headlines / brand (`font-display`) */
   displayFont: string;
   /** Google Font id for body UI text (`font-sans`) */

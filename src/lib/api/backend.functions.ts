@@ -49,7 +49,7 @@ import {
   updateCustomer,
 } from "../services/customers.server";
 import { listAllMeals, listThisWeekMeals, listUpcomingMeals, upsertMeal } from "../services/meals.server";
-import { saveMealImageFromDataUrl } from "../services/uploads.server";
+import { saveMealImageFromDataUrl, saveFaviconFromDataUrl } from "../services/uploads.server";
 import { CMS_FIELDS, getCmsMap, upsertCmsContent } from "../services/cms.server";
 import { sanitizeCmsHtml } from "../sanitize-html";
 import {
@@ -587,6 +587,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       facebookAppSecret: z.string().max(200).optional(),
       googleMapsBrowserKey: z.string().max(200).optional(),
       instagramUrl: z.string().max(300).optional(),
+      faviconUrl: z.string().max(500).optional(),
       displayFont: z.string().min(1).max(64).optional(),
       bodyFont: z.string().min(1).max(64).optional(),
     }),
@@ -697,6 +698,19 @@ export const uploadMealImage = createServerFn({ method: "POST" })
     await requireManagerOrAdmin();
     const imageUrl = await saveMealImageFromDataUrl(data.dataUrl);
     return { imageUrl };
+  });
+
+export const uploadFavicon = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      dataUrl: z.string().min(32).max(6_000_000),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    const faviconUrl = await saveFaviconFromDataUrl(data.dataUrl);
+    await updateAppSettings({ faviconUrl });
+    return { faviconUrl };
   });
 
 export const fetchPromos = createServerFn({ method: "GET" }).handler(async () => {

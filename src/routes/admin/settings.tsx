@@ -1,11 +1,12 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PortalShell } from "@/components/portal/portal-shell";
 import {
   fetchAdminSettings,
   fetchNotifications,
   saveSettings,
   testNotification,
+  uploadFavicon,
 } from "@/lib/api/backend.functions";
 import type { AppSettings, NotificationRecord } from "@/lib/types";
 import { toast } from "sonner";
@@ -17,10 +18,12 @@ import {
   KeyRound,
   Store,
   Copy,
+  Upload,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { commonTimezones, formatNowInTimezone } from "@/lib/datetime";
 import { BODY_FONTS, DISPLAY_FONTS, googleFontsStylesheetUrl } from "@/lib/fonts";
+import { ImageCropDialog } from "@/components/admin/image-crop-dialog";
 
 export const Route = createFileRoute("/admin/settings")({
   component: AdminSettings,
@@ -52,6 +55,10 @@ function AdminSettings() {
   const [googleSecretInput, setGoogleSecretInput] = useState("");
   const [metaSecretInput, setMetaSecretInput] = useState("");
   const [whatsappTokenInput, setWhatsappTokenInput] = useState("");
+  const faviconInputRef = useRef<HTMLInputElement>(null);
+  const [faviconCropSrc, setFaviconCropSrc] = useState<string | null>(null);
+  const [faviconCropOpen, setFaviconCropOpen] = useState(false);
+  const [faviconUploading, setFaviconUploading] = useState(false);
 
   useEffect(() => {
     Promise.all([fetchAdminSettings(), fetchNotifications().catch(() => [])])
@@ -62,6 +69,41 @@ function AdminSettings() {
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : "Failed to load settings"));
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (faviconCropSrc?.startsWith("blob:")) URL.revokeObjectURL(faviconCropSrc);
+    };
+  }, [faviconCropSrc]);
+
+  const onPickFavicon = (file: File | undefined) => {
+    if (!file || !form) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose a JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error("Image is too large (max 8 MB before crop).");
+      return;
+    }
+    if (faviconCropSrc?.startsWith("blob:")) URL.revokeObjectURL(faviconCropSrc);
+    setFaviconCropSrc(URL.createObjectURL(file));
+    setFaviconCropOpen(true);
+  };
+
+  const onFaviconCropComplete = async (dataUrl: string) => {
+    setFaviconUploading(true);
+    try {
+      const { faviconUrl } = await uploadFavicon({ data: { dataUrl } });
+      setForm((prev) => (prev ? { ...prev, faviconUrl } : prev));
+      toast.success("Favicon updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Favicon upload failed.");
+      throw err;
+    } finally {
+      setFaviconUploading(false);
+    }
+  };
 
   const tabs = useMemo(() => {
     const list: { id: TabId; label: string; icon: typeof Store; hint?: string }[] = [
@@ -242,6 +284,53 @@ function AdminSettings() {
               value={form.siteName}
               onChange={(v) => setForm({ ...form, siteName: v })}
             />
+
+            <div>
+              <p className={labelClass}>Favicon</p>
+              <p className="text-xs text-muted-foreground mt-1 mb-3">
+                Square icon for browser tabs. We crop to 512×512 PNG (1:1). Recommended source at
+                least 512×512.
+              </p>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="size-14 rounded-xl ring-1 ring-hairline bg-surface overflow-hidden flex items-center justify-center shrink-0">
+                  {form.faviconUrl ? (
+                    <img src={form.faviconUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    <span className="text-[10px] text-muted-foreground">None</span>
+                  )}
+                </div>
+                <input
+                  ref={faviconInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    onPickFavicon(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={faviconUploading || busy}
+                  onClick={() => faviconInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full ring-1 ring-hairline text-sm font-medium hover:bg-accent/50 disabled:opacity-60"
+                >
+                  <Upload className="size-4" />
+                  {faviconUploading ? "Uploading…" : form.faviconUrl ? "Change favicon" : "Upload favicon"}
+                </button>
+                {form.faviconUrl ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void persist({ faviconUrl: "" }, "Favicon")}
+                    className="text-xs text-muted-foreground underline underline-offset-2"
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
             <Field
               label="MoMo merchant code"
               value={form.merchantCode}
@@ -793,6 +882,27 @@ function AdminSettings() {
           </div>
         )}
       </div>
+
+      <ImageCropDialog
+        open={faviconCropOpen}
+        imageSrc={faviconCropSrc}
+        onOpenChange={(open) => {
+          setFaviconCropOpen(open);
+          if (!open && faviconCropSrc?.startsWith("blob:")) {
+            URL.revokeObjectURL(faviconCropSrc);
+            setFaviconCropSrc(null);
+          }
+        }}
+        onComplete={onFaviconCropComplete}
+        title="Crop favicon"
+        description="Square (1:1) crop saved at 512×512 PNG for crisp browser tabs and home-screen icons."
+        aspect={1}
+        cropShape="rect"
+        outputSize={512}
+        mimeType="image/png"
+        quality={0.92}
+        applyLabel="Save favicon"
+      />
     </PortalShell>
   );
 }

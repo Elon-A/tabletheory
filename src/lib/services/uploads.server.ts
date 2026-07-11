@@ -5,11 +5,11 @@ import path from "node:path";
 const MAX_BYTES = 4 * 1024 * 1024;
 const ALLOWED = new Set(["jpeg", "jpg", "png", "webp"]);
 
-/**
- * Persist a cropped meal image from a data URL into public/uploads/meals.
- * Returns a public path like /uploads/meals/meal-….jpg
- */
-export async function saveMealImageFromDataUrl(dataUrl: string): Promise<string> {
+async function saveDataUrlImage(
+  dataUrl: string,
+  dirSegments: string[],
+  prefix: string,
+): Promise<string> {
   const match = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(
     dataUrl.trim(),
   );
@@ -25,9 +25,25 @@ export async function saveMealImageFromDataUrl(dataUrl: string): Promise<string>
   }
 
   const ext = kind === "jpeg" || kind === "jpg" ? "jpg" : kind;
-  const filename = `meal-${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`;
-  const dir = path.join(process.cwd(), "public", "uploads", "meals");
+  const filename = `${prefix}-${Date.now()}-${randomBytes(4).toString("hex")}.${ext}`;
+  const dir = path.join(process.cwd(), "public", ...dirSegments);
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, filename), buffer);
-  return `/uploads/meals/${filename}`;
+  return `/${dirSegments.join("/")}/${filename}`;
+}
+
+/**
+ * Persist a cropped meal image from a data URL into public/uploads/meals.
+ * Returns a public path like /uploads/meals/meal-….jpg
+ */
+export async function saveMealImageFromDataUrl(dataUrl: string): Promise<string> {
+  return saveDataUrlImage(dataUrl, ["uploads", "meals"], "meal");
+}
+
+/**
+ * Persist a cropped favicon (square PNG recommended) into public/uploads/brand.
+ * Returns a public path like /uploads/brand/favicon-….png
+ */
+export async function saveFaviconFromDataUrl(dataUrl: string): Promise<string> {
+  return saveDataUrlImage(dataUrl, ["uploads", "brand"], "favicon");
 }

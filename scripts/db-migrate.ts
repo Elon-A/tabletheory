@@ -476,6 +476,13 @@ async function main() {
   await conn.query(
     `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
      ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+    ["favicon_url", ""],
+  );
+  console.log("OK: favicon_url default");
+
+  await conn.query(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_key = setting_key`,
     ["display_font", "instrument-sans"],
   );
   await conn.query(

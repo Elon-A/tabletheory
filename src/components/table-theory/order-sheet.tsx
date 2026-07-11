@@ -103,6 +103,7 @@ const defaultSettings: AppSettings = {
   instagramUrl: "https://www.instagram.com/",
   displayFont: "instrument-sans",
   bodyFont: "inter",
+  faviconUrl: "",
 };
 
 export function OrderSheet({

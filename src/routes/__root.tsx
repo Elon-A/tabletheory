@@ -82,31 +82,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       return {
         displayFont: settings.displayFont || DEFAULT_DISPLAY_FONT,
         bodyFont: settings.bodyFont || DEFAULT_BODY_FONT,
+        faviconUrl: settings.faviconUrl || "",
       };
     } catch {
-      return { displayFont: DEFAULT_DISPLAY_FONT, bodyFont: DEFAULT_BODY_FONT };
+      return {
+        displayFont: DEFAULT_DISPLAY_FONT,
+        bodyFont: DEFAULT_BODY_FONT,
+        faviconUrl: "",
+      };
     }
   },
-  head: ({ loaderData }) => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Table Theory — One Plate, Served Daily" },
-      {
-        name: "description",
-        content:
-          "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
-      },
-      { property: "og:title", content: "Table Theory — One Plate, Served Daily" },
-      {
-        property: "og:description",
-        content:
-          "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [
+  head: ({ loaderData }) => {
+    const favicon = loaderData?.faviconUrl?.trim();
+    const links: Array<Record<string, string>> = [
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -114,8 +102,35 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: googleFontsStylesheetUrl(loaderData?.displayFont, loaderData?.bodyFont),
       },
-    ],
-  }),
+    ];
+    if (favicon) {
+      links.push(
+        { rel: "icon", href: favicon, type: "image/png" },
+        { rel: "apple-touch-icon", href: favicon },
+      );
+    }
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { title: "Table Theory — One Plate, Served Daily" },
+        {
+          name: "description",
+          content:
+            "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+        },
+        { property: "og:title", content: "Table Theory — One Plate, Served Daily" },
+        {
+          property: "og:description",
+          content:
+            "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+        },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      links,
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

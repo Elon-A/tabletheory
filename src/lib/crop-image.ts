@@ -9,19 +9,32 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Crop to a square JPEG data URL for meal plates (1:1, circular on storefront). */
+/** Crop a region to a fixed square (or rect) data URL. */
 export async function getCroppedImageDataUrl(
   imageSrc: string,
   pixelCrop: Area,
-  outputSize = 1200,
-  quality = 0.9,
+  options: {
+    outputSize?: number;
+    mimeType?: "image/jpeg" | "image/png" | "image/webp";
+    quality?: number;
+  } = {},
 ): Promise<string> {
+  const outputSize = options.outputSize ?? 1200;
+  const mimeType = options.mimeType ?? "image/jpeg";
+  const quality = options.quality ?? 0.9;
+
   const image = await loadImage(imageSrc);
   const canvas = document.createElement("canvas");
   canvas.width = outputSize;
   canvas.height = outputSize;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas not supported.");
+
+  // Transparent PNG for favicons; white fill for JPEG
+  if (mimeType === "image/jpeg") {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outputSize, outputSize);
+  }
 
   ctx.drawImage(
     image,
@@ -35,5 +48,5 @@ export async function getCroppedImageDataUrl(
     outputSize,
   );
 
-  return canvas.toDataURL("image/jpeg", quality);
+  return canvas.toDataURL(mimeType, quality);
 }
