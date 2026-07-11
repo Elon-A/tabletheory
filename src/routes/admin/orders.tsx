@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/backend.functions";
 import type { AppSettings, DeliveryOrderRecord, OrderStatus } from "@/lib/types";
 import { allowedNextStatuses, formatMoney, statusLabel } from "@/lib/types";
+import { DEFAULT_TIMEZONE, todayInTimezone } from "@/lib/datetime";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -162,7 +163,7 @@ function AdminOrders() {
     }
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInTimezone(settings?.timezone ?? DEFAULT_TIMEZONE);
 
   return (
     <PortalShell role="admin" title="Orders">

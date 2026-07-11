@@ -73,6 +73,7 @@ async function main() {
     ["currency_code", "UGX"],
     ["currency_symbol", "USh"],
     ["currency_decimals", "0"],
+    ["timezone", "Africa/Kampala"],
     ["accepting_orders", "1"],
     ["merchant_code", "MTN: *165*3# • Code 247813"],
     ["kitchen_phone", "+256 700 000 000"],

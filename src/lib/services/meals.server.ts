@@ -1,6 +1,17 @@
 import type { RowDataPacket } from "mysql2";
+import {
+  dayMetaForTimezone,
+  endOfWeekSunday,
+  isTodayOrderCutoffPassed,
+  normalizeServiceDate,
+  startOfWeekMonday,
+  todayInTimezone,
+} from "../datetime";
 import { execute, queryOne, queryRows } from "../db.server";
 import type { MealRecord } from "../types";
+import { getAppSettings } from "./settings.server";
+
+export type PublicMealRecord = MealRecord & { orderable: boolean };
 
 type MealRow = RowDataPacket & {
   id: number;
@@ -29,44 +40,9 @@ function parseJsonArray(value: string | string[]): string[] {
   }
 }
 
-function toDateOnly(value: string | Date): string {
-  if (value instanceof Date) {
-    const y = value.getFullYear();
-    const m = String(value.getMonth() + 1).padStart(2, "0");
-    const d = String(value.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-  const raw = String(value);
-  // ISO datetime from drivers → take calendar date in local interpretation via Date
-  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
-    return toDateOnly(new Date(raw));
-  }
-  return raw.slice(0, 10);
-}
-
-function dayMeta(serviceDate: string | Date): Pick<MealRecord, "day" | "dayLabel" | "dateLabel"> {
-  const dateOnly = toDateOnly(serviceDate);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${dateOnly}T12:00:00`);
-  const diff = Math.round((target.getTime() - today.getTime()) / 86400000);
-  const weekday = target.toLocaleDateString("en-US", { weekday: "long" });
-  const dateLabel = target.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  if (diff < 0) {
-    return { day: "later", dayLabel: `Past · ${weekday}`, dateLabel };
-  }
-  if (diff === 0) return { day: "today", dayLabel: `Today · ${weekday}`, dateLabel };
-  if (diff === 1) return { day: "tomorrow", dayLabel: `Tomorrow · ${weekday}`, dateLabel };
-  return { day: "later", dayLabel: weekday, dateLabel };
-}
-
-function mapMeal(row: MealRow): MealRecord {
-  const serviceDate = toDateOnly(row.service_date);
-  const meta = dayMeta(serviceDate);
+function mapMeal(row: MealRow, timeZone: string): MealRecord {
+  const serviceDate = normalizeServiceDate(row.service_date);
+  const meta = dayMetaForTimezone(serviceDate, timeZone);
   const count = Number(row.rating_count ?? 0);
   const score = row.avg_rating != null ? Number(row.avg_rating) : undefined;
   return {
@@ -94,29 +70,68 @@ const MEAL_SELECT = `
   FROM meals m
 `;
 
-export async function listUpcomingMeals(limit = 7): Promise<MealRecord[]> {
+export async function listUpcomingMeals(limit = 7): Promise<PublicMealRecord[]> {
+  const settings = await getAppSettings();
+  const today = todayInTimezone(settings.timezone);
   const rows = await queryRows<MealRow>(
     `${MEAL_SELECT}
-     WHERE m.available = 1 AND m.service_date >= CURDATE()
+     WHERE m.available = 1 AND m.service_date >= :today
      ORDER BY m.service_date ASC
      LIMIT :limit`,
-    { limit },
+    { today, limit },
   );
-  // Extra guard against timezone drift showing yesterday
-  const today = toDateOnly(new Date());
-  return rows.map(mapMeal).filter((m) => m.serviceDate >= today);
+  return rows
+    .map((row) => mapMeal(row, settings.timezone))
+    .filter((m) => m.serviceDate >= today)
+    .slice(0, limit)
+    .map((m) => ({
+      ...m,
+      orderable: !isTodayOrderCutoffPassed(
+        m.serviceDate,
+        settings.orderCutoffTime,
+        settings.timezone,
+      ),
+    }));
+}
+
+/** All plates for the current Mon–Sun week (past + upcoming), for the public archive. */
+export async function listThisWeekMeals(): Promise<PublicMealRecord[]> {
+  const settings = await getAppSettings();
+  const weekStart = startOfWeekMonday(settings.timezone);
+  const weekEnd = endOfWeekSunday(settings.timezone);
+  const today = todayInTimezone(settings.timezone);
+  const rows = await queryRows<MealRow>(
+    `${MEAL_SELECT}
+     WHERE m.available = 1
+       AND m.service_date >= :weekStart
+       AND m.service_date <= :weekEnd
+     ORDER BY m.service_date ASC`,
+    { weekStart, weekEnd },
+  );
+  return rows.map((row) => {
+    const m = mapMeal(row, settings.timezone);
+    const past = m.serviceDate < today;
+    const cutoff = isTodayOrderCutoffPassed(
+      m.serviceDate,
+      settings.orderCutoffTime,
+      settings.timezone,
+    );
+    return { ...m, orderable: !past && !cutoff };
+  });
 }
 
 export async function listAllMeals(): Promise<MealRecord[]> {
+  const settings = await getAppSettings();
   const rows = await queryRows<MealRow>(
     `${MEAL_SELECT} ORDER BY m.service_date DESC LIMIT 60`,
   );
-  return rows.map(mapMeal);
+  return rows.map((row) => mapMeal(row, settings.timezone));
 }
 
 export async function getMealById(id: number): Promise<MealRecord | null> {
+  const settings = await getAppSettings();
   const row = await queryOne<MealRow>(`${MEAL_SELECT} WHERE m.id = :id`, { id });
-  return row ? mapMeal(row) : null;
+  return row ? mapMeal(row, settings.timezone) : null;
 }
 
 export async function upsertMeal(input: {

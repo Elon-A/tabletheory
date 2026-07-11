@@ -16,17 +16,26 @@ import {
 } from "../services/delivery.server";
 import { queryOne } from "../db.server";
 import type { RowDataPacket } from "mysql2";
+import {
+  assertRateLimit,
+  clientKeyFromHeaders,
+  corsOriginForRequest,
+} from "../security.server";
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "access-control-allow-origin": "*",
-      "access-control-allow-headers": "Authorization, Content-Type",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-    },
-  });
+function json(data: unknown, status = 200, request?: Request) {
+  const headers: Record<string, string> = {
+    "content-type": "application/json; charset=utf-8",
+    "access-control-allow-headers": "Authorization, Content-Type",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+  };
+  if (request) {
+    const origin = corsOriginForRequest(request);
+    if (origin) {
+      headers["access-control-allow-origin"] = origin;
+      headers.vary = "Origin";
+    }
+  }
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 function bearer(request: Request) {
@@ -43,18 +52,26 @@ async function readBody(request: Request) {
   }
 }
 
-async function requireStaffToken(request: Request, roles?: string[]) {
+async function requireStaffToken(
+  request: Request,
+  roles?: string[],
+  opts?: { allowElevated?: boolean },
+) {
   const token = bearer(request);
   if (!token) return null;
   const resolved = await resolveApiToken(token);
   if (!resolved || resolved.subjectType !== "staff") return null;
-  const row = await queryOne<RowDataPacket & { id: number; role: string; name: string; active: number }>(
-    `SELECT id, role, name, active FROM staff_users WHERE id = :id`,
-    { id: resolved.subjectId },
-  );
+  const row = await queryOne<
+    RowDataPacket & { id: number; role: string; name: string; active: number }
+  >(`SELECT id, role, name, active FROM staff_users WHERE id = :id`, {
+    id: resolved.subjectId,
+  });
   if (!row || !row.active) return null;
-  if (roles && !roles.includes(row.role) && row.role !== "admin" && row.role !== "manager") {
-    return null;
+  if (roles) {
+    const allowElevated = opts?.allowElevated !== false;
+    const elevated =
+      allowElevated && (row.role === "admin" || row.role === "manager");
+    if (!roles.includes(row.role) && !elevated) return null;
   }
   return { id: row.id, role: row.role, name: row.name };
 }
@@ -76,73 +93,92 @@ export async function handleMobileApi(request: Request): Promise<Response | null
   if (!url.pathname.startsWith("/api/v1")) return null;
 
   if (request.method === "OPTIONS") {
-    return json({ ok: true });
+    return json({ ok: true }, 200, request);
   }
 
   const path = url.pathname.replace(/\/+$/, "") || "/";
+  const ip = clientKeyFromHeaders(request.headers, url.hostname);
 
   try {
     // POST /api/v1/auth/staff-login { email, password }
     if (path === "/api/v1/auth/staff-login" && request.method === "POST") {
       const body = await readBody(request);
       const email = String(body.email ?? "");
+      assertRateLimit(`api-staff-login:${ip}:${email.toLowerCase()}`, 10, 15 * 60_000);
       const password = String(body.password ?? "");
       const user = await authenticateStaff(email, password);
-      if (!user) return json({ error: "Invalid email or password." }, 401);
+      if (!user) return json({ error: "Invalid email or password." }, 401, request);
       const issued = await issueApiToken({
         subjectType: "staff",
         subjectId: user.id,
         label: "mobile-staff",
+        daysValid: 14,
       });
-      return json({
-        token: issued.token,
-        user: { id: user.id, name: user.name, email: user.email, role: user.role },
-      });
+      return json(
+        {
+          token: issued.token,
+          expiresInDays: issued.expiresInDays,
+          user: { id: user.id, name: user.name, email: user.email, role: user.role },
+        },
+        200,
+        request,
+      );
     }
 
     // POST /api/v1/auth/customer-login { identifier, password }
     if (path === "/api/v1/auth/customer-login" && request.method === "POST") {
       const body = await readBody(request);
       const identifier = String(body.identifier ?? "");
+      assertRateLimit(`api-customer-login:${ip}:${identifier.toLowerCase()}`, 10, 15 * 60_000);
       const password = String(body.password ?? "");
       const user = await authenticateCustomer(identifier, password);
-      if (!user) return json({ error: "Invalid phone/email or password." }, 401);
+      if (!user) return json({ error: "Invalid phone/email or password." }, 401, request);
       const issued = await issueApiToken({
         subjectType: "customer",
         subjectId: user.customerId,
         label: "mobile-customer",
+        daysValid: 14,
       });
-      return json({
-        token: issued.token,
-        user: {
-          id: user.customerId,
-          name: user.name,
-          phone: user.phone,
-          email: user.email,
+      return json(
+        {
+          token: issued.token,
+          expiresInDays: issued.expiresInDays,
+          user: {
+            id: user.customerId,
+            name: user.name,
+            phone: user.phone,
+            email: user.email,
+          },
         },
-      });
+        200,
+        request,
+      );
     }
 
     // GET /api/v1/rider/board
     if (path === "/api/v1/rider/board" && request.method === "GET") {
-      const staff = await requireStaffToken(request, ["rider"]);
-      if (!staff) return json({ error: "Unauthorized" }, 401);
+      const staff = await requireStaffToken(request, ["rider"], { allowElevated: false });
+      if (!staff) return json({ error: "Unauthorized" }, 401, request);
       const board = await listRiderBoard(staff.id);
-      return json({
-        available: board.available.map(toTrackingPayload),
-        active: board.active.map(toTrackingPayload),
-        recent: board.recent.map(toTrackingPayload),
-      });
+      return json(
+        {
+          available: board.available.map(toTrackingPayload),
+          active: board.active.map(toTrackingPayload),
+          recent: board.recent.map(toTrackingPayload),
+        },
+        200,
+        request,
+      );
     }
 
     // POST /api/v1/rider/orders/:id/accept
     {
       const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/accept$/);
       if (m && request.method === "POST") {
-        const staff = await requireStaffToken(request, ["rider"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const staff = await requireStaffToken(request, ["rider"], { allowElevated: false });
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const order = await riderAcceptOrder(Number(m[1]), staff.id);
-        return json({ order: order ? toTrackingPayload(order) : null });
+        return json({ order: order ? toTrackingPayload(order) : null }, 200, request);
       }
     }
 
@@ -150,10 +186,10 @@ export async function handleMobileApi(request: Request): Promise<Response | null
     {
       const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/pickup$/);
       if (m && request.method === "POST") {
-        const staff = await requireStaffToken(request, ["rider"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const staff = await requireStaffToken(request, ["rider"], { allowElevated: false });
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const order = await markOrderPickedUp(Number(m[1]), { riderId: staff.id });
-        return json({ order: order ? toTrackingPayload(order) : null });
+        return json({ order: order ? toTrackingPayload(order) : null }, 200, request);
       }
     }
 
@@ -161,8 +197,8 @@ export async function handleMobileApi(request: Request): Promise<Response | null
     {
       const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/location$/);
       if (m && request.method === "POST") {
-        const staff = await requireStaffToken(request, ["rider"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const staff = await requireStaffToken(request, ["rider"], { allowElevated: false });
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const body = await readBody(request);
         const order = await updateRiderLocation(
           Number(m[1]),
@@ -170,7 +206,7 @@ export async function handleMobileApi(request: Request): Promise<Response | null
           Number(body.lat),
           Number(body.lng),
         );
-        return json({ order: order ? toTrackingPayload(order) : null });
+        return json({ order: order ? toTrackingPayload(order) : null }, 200, request);
       }
     }
 
@@ -178,78 +214,79 @@ export async function handleMobileApi(request: Request): Promise<Response | null
     {
       const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)\/deliver$/);
       if (m && request.method === "POST") {
-        const staff = await requireStaffToken(request, ["rider"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const staff = await requireStaffToken(request, ["rider"], { allowElevated: false });
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const order = await riderMarkDelivered(Number(m[1]), staff.id);
-        return json({ order: order ? toTrackingPayload(order) : null });
+        return json({ order: order ? toTrackingPayload(order) : null }, 200, request);
       }
     }
 
-    // GET /api/v1/customer/orders
+    // Customer orders
     if (path === "/api/v1/customer/orders" && request.method === "GET") {
       const customer = await requireCustomerToken(request);
-      if (!customer) return json({ error: "Unauthorized" }, 401);
+      if (!customer) return json({ error: "Unauthorized" }, 401, request);
       const orders = await listCustomerOrders(customer.id);
-      return json({ orders: orders.map(toTrackingPayload) });
+      return json({ orders: orders.map(toTrackingPayload) }, 200, request);
     }
 
-    // GET /api/v1/customer/orders/:orderNo
     {
       const m = path.match(/^\/api\/v1\/customer\/orders\/([^/]+)$/);
       if (m && request.method === "GET") {
         const customer = await requireCustomerToken(request);
-        if (!customer) return json({ error: "Unauthorized" }, 401);
-        const order = await getCustomerOrderTracking(customer.id, decodeURIComponent(m[1]!));
-        return json({ order: toTrackingPayload(order) });
+        if (!customer) return json({ error: "Unauthorized" }, 401, request);
+        const order = await getCustomerOrderTracking(customer.id, decodeURIComponent(m[1]));
+        return json({ order: toTrackingPayload(order) }, 200, request);
       }
     }
 
-    // Staff assign (for ops apps)
     // POST /api/v1/ops/orders/:id/assign { riderId }
     {
       const m = path.match(/^\/api\/v1\/ops\/orders\/(\d+)\/assign$/);
       if (m && request.method === "POST") {
         const staff = await requireStaffToken(request, ["staff", "kitchen", "manager", "admin"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const body = await readBody(request);
         const order = await assignRiderToOrder(Number(m[1]), Number(body.riderId));
-        return json({ order: order ? toTrackingPayload(order) : null });
+        return json({ order: order ? toTrackingPayload(order) : null }, 200, request);
       }
     }
 
-    // POST /api/v1/ops/orders/:id/handoff — kitchen hands to rider
+    // POST /api/v1/ops/orders/:id/handoff
     {
       const m = path.match(/^\/api\/v1\/ops\/orders\/(\d+)\/handoff$/);
       if (m && request.method === "POST") {
         const staff = await requireStaffToken(request, ["staff", "kitchen", "manager", "admin"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const order = await markOrderPickedUp(Number(m[1]), { staffId: staff.id });
-        return json({ order: order ? toTrackingPayload(order) : null });
+        return json({ order: order ? toTrackingPayload(order) : null }, 200, request);
       }
     }
 
     // GET /api/v1/health
     if (path === "/api/v1/health" && request.method === "GET") {
-      return json({ ok: true, service: "table-theory", version: "1" });
+      return json({ ok: true, service: "table-theory", version: "1" }, 200, request);
     }
 
-    // GET single order for rider by id
+    // GET single order for rider by id — only unassigned pool or own assignment
     {
       const m = path.match(/^\/api\/v1\/rider\/orders\/(\d+)$/);
       if (m && request.method === "GET") {
-        const staff = await requireStaffToken(request, ["rider"]);
-        if (!staff) return json({ error: "Unauthorized" }, 401);
+        const staff = await requireStaffToken(request, ["rider"], { allowElevated: false });
+        if (!staff) return json({ error: "Unauthorized" }, 401, request);
         const order = await getDeliveryOrderById(Number(m[1]));
-        if (!order || (order.riderId && order.riderId !== staff.id && order.status !== "confirmed")) {
-          return json({ error: "Not found" }, 404);
-        }
-        return json({ order: toTrackingPayload(order) });
+        const allowed =
+          order &&
+          (order.riderId === staff.id ||
+            (order.status === "confirmed" && !order.riderId));
+        if (!allowed) return json({ error: "Not found" }, 404, request);
+        return json({ order: toTrackingPayload(order) }, 200, request);
       }
     }
 
-    return json({ error: "Not found", path }, 404);
+    return json({ error: "Not found", path }, 404, request);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Server error";
-    return json({ error: message }, 400);
+    const status = (err as Error & { status?: number }).status === 429 ? 429 : 400;
+    return json({ error: message }, status, request);
   }
 }

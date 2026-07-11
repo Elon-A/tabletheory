@@ -4,42 +4,46 @@ import { SiteNav } from "@/components/table-theory/site-nav";
 import { OrderSheet } from "@/components/table-theory/order-sheet";
 import { useState } from "react";
 import cateringHero from "@/assets/catering-hero.jpg";
+import { fetchPublicCms } from "@/lib/api/backend.functions";
+import { cmsDefaults, cmsSeoMeta } from "@/lib/cms";
+import { pageSeoHead } from "@/lib/seo";
 import { ArrowRight, CalendarDays, Users, Sparkles, ChefHat, ListChecks } from "lucide-react";
 
 export const Route = createFileRoute("/catering")({
-  head: () => ({
-    meta: [
-      { title: "Outside Catering — Table Theory" },
-      {
-        name: "description",
-        content:
-          "Considered outside catering for offices, launches and private gatherings in Kampala. Tight menus, finished on-site, delivered with care.",
-      },
-      { property: "og:title", content: "Outside Catering — Table Theory" },
-      {
-        property: "og:description",
-        content:
-          "Considered outside catering for offices, launches and private gatherings in Kampala.",
-      },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: "/catering" },
-    ],
-    links: [{ rel: "canonical", href: "/catering" }],
-    scripts: [
-      {
-        type: "application/ld+json",
-        children: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "Service",
-          serviceType: "Outside Catering",
-          provider: { "@type": "Organization", name: "Table Theory" },
-          areaServed: "Kampala, Uganda",
-          description:
-            "Tailored outside catering for offices, launches and private events. Tight, considered menus finished on-site.",
-        }),
-      },
-    ],
-  }),
+  head: ({ loaderData }) => {
+    const seo = cmsSeoMeta(loaderData?.cms ?? cmsDefaults(), "catering");
+    const head = pageSeoHead({
+      title: seo.title,
+      description: seo.description,
+      ogTitle: seo.ogTitle,
+      ogDescription: seo.ogDescription,
+      path: "/catering",
+    });
+    return {
+      ...head,
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "Service",
+            serviceType: "Outside Catering",
+            provider: { "@type": "Organization", name: "Table Theory" },
+            areaServed: "Kampala, Uganda",
+            description: seo.description,
+          }),
+        },
+      ],
+    };
+  },
+  loader: async () => {
+    try {
+      const cms = await fetchPublicCms({ data: { group: "catering" } });
+      return { cms };
+    } catch {
+      return { cms: cmsDefaults() };
+    }
+  },
   component: CateringPage,
 });
 

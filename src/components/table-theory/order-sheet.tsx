@@ -10,6 +10,7 @@ import {
 } from "@/lib/api/backend.functions";
 import type { AppSettings, DeliveryLocationRecord, PaymentMethod } from "@/lib/types";
 import { formatMoney } from "@/lib/types";
+import { formatCutoffLabel } from "@/lib/datetime";
 import { toast } from "sonner";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { z } from "zod";
@@ -58,6 +59,8 @@ const defaultSettings: AppSettings = {
   currencyCode: "UGX",
   currencySymbol: "USh",
   currencyDecimals: 0,
+  timezone: "Africa/Kampala",
+  orderCutoffTime: "10:00",
   acceptingOrders: true,
   merchantCode: "MTN: *165*3# • Code 247813",
   kitchenPhone: "+256 700 000 000",
@@ -97,6 +100,7 @@ const defaultSettings: AppSettings = {
   facebookAuthReady: false,
   instagramAuthReady: false,
   googleMapsBrowserKey: "",
+  instagramUrl: "https://www.instagram.com/",
 };
 
 export function OrderSheet({
@@ -149,10 +153,16 @@ export function OrderSheet({
     | null
   >(null);
 
-  const meal = useMemo(
-    () => meals.find((m) => m.id === mealId) ?? meals[0],
-    [mealId, meals],
+  const orderableMeals = useMemo(
+    () => meals.filter((m) => m.orderable !== false),
+    [meals],
   );
+  const meal = useMemo(() => {
+    const selected = meals.find((m) => m.id === mealId);
+    if (selected && selected.orderable !== false) return selected;
+    return orderableMeals[0] ?? meals[0];
+  }, [mealId, meals, orderableMeals]);
+  const mealOrderable = meal?.orderable !== false;
   const codMax = Math.max(1, Math.min(20, settings.codMaxQuantity || 1));
   const maxQty = payment === "cod" ? codMax : 20;
   const total = (meal?.price ?? 0) * quantity;
@@ -237,6 +247,12 @@ export function OrderSheet({
     e.preventDefault();
     e.stopPropagation();
     if (!meal || busy) return;
+    if (meal.orderable === false) {
+      toast.error(
+        `Today's plate is closed — orders cut off at ${formatCutoffLabel(settings.orderCutoffTime || "10:00")}.`,
+      );
+      return;
+    }
     const parsed = dailySchema.safeParse({
       locationId: locationId === "" ? 0 : locationId,
       addressDetail,
@@ -425,28 +441,46 @@ export function OrderSheet({
                   ) : (
                     <>
                       <div className="grid grid-cols-2 gap-2">
-                        {meals.map((m) => (
+                        {meals.map((m) => {
+                          const closed = m.orderable === false;
+                          return (
                           <button
                             key={m.id}
                             type="button"
+                            disabled={closed}
                             onClick={() => setMealId(m.id)}
                             className={`py-3 px-4 rounded-xl text-xs font-medium transition-all text-left ${
-                              mealId === m.id
-                                ? "ring-1 ring-primary bg-primary text-primary-foreground"
-                                : "ring-1 ring-hairline text-muted-foreground hover:ring-foreground/20"
+                              closed
+                                ? "ring-1 ring-hairline text-muted-foreground/50 cursor-not-allowed"
+                                : mealId === m.id
+                                  ? "ring-1 ring-primary bg-primary text-primary-foreground"
+                                  : "ring-1 ring-hairline text-muted-foreground hover:ring-foreground/20"
                             }`}
                           >
                             <span className="block">{m.dayLabel}</span>
                             <span className="block opacity-70 mt-0.5 font-normal">
-                              {m.dateLabel}
+                              {closed ? "Cut-off passed" : m.dateLabel}
                             </span>
                           </button>
-                        ))}
+                          );
+                        })}
                       </div>
                       {meal && (
-                        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-                          {meal.title}
-                        </p>
+                        <div className="mt-3 rounded-xl bg-surface/80 ring-1 ring-hairline px-4 py-3.5">
+                          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+                            Selected plate
+                          </p>
+                          <p className="font-display text-lg sm:text-xl font-medium tracking-tight text-foreground leading-snug mt-1.5 text-balance">
+                            {meal.title}
+                          </p>
+                          {meal.day === "today" && (
+                            <p className="text-xs text-muted-foreground mt-2">
+                              {mealOrderable
+                                ? `Order by ${formatCutoffLabel(settings.orderCutoffTime || "10:00")} for today's plate`
+                                : `Today's cut-off (${formatCutoffLabel(settings.orderCutoffTime || "10:00")}) has passed`}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </>
                   )}

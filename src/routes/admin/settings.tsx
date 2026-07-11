@@ -2,8 +2,8 @@ import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { PortalShell } from "@/components/portal/portal-shell";
 import {
+  fetchAdminSettings,
   fetchNotifications,
-  fetchSettings,
   saveSettings,
   testNotification,
 } from "@/lib/api/backend.functions";
@@ -19,6 +19,7 @@ import {
   Copy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { commonTimezones, formatNowInTimezone } from "@/lib/datetime";
 
 export const Route = createFileRoute("/admin/settings")({
   component: AdminSettings,
@@ -38,7 +39,9 @@ function AdminSettings() {
   const { user } = adminRoute.useRouteContext();
   const canNotify = user.permissions.configureNotifications;
   const isAdmin = user.permissions.isAdmin;
-  const [form, setForm] = useState<AppSettings | null>(null);
+  const [form, setForm] = useState<(AppSettings & { whatsappApiTokenConfigured?: boolean }) | null>(
+    null,
+  );
   const [tab, setTab] = useState<TabId>("store");
   const [busy, setBusy] = useState(false);
   const [notifs, setNotifs] = useState<NotificationRecord[]>([]);
@@ -47,9 +50,10 @@ function AdminSettings() {
   const [flwSecretInput, setFlwSecretInput] = useState("");
   const [googleSecretInput, setGoogleSecretInput] = useState("");
   const [metaSecretInput, setMetaSecretInput] = useState("");
+  const [whatsappTokenInput, setWhatsappTokenInput] = useState("");
 
   useEffect(() => {
-    Promise.all([fetchSettings(), fetchNotifications().catch(() => [])])
+    Promise.all([fetchAdminSettings(), fetchNotifications().catch(() => [])])
       .then(([s, n]) => {
         setForm(s);
         setNotifs(n as NotificationRecord[]);
@@ -148,7 +152,7 @@ function AdminSettings() {
         {tab === "store" && (
           <Panel
             title="Storefront"
-            subtitle="Currency, contacts, COD limits, and Maps for customer tracking."
+            subtitle="Currency, timezone, contacts, COD limits, and Maps for customer tracking."
             busy={busy}
             onSave={() =>
               void persist(
@@ -156,11 +160,14 @@ function AdminSettings() {
                   currencyCode: form.currencyCode,
                   currencySymbol: form.currencySymbol,
                   currencyDecimals: form.currencyDecimals,
+                  timezone: form.timezone,
+                  orderCutoffTime: form.orderCutoffTime,
                   acceptingOrders: form.acceptingOrders,
                   merchantCode: form.merchantCode,
                   kitchenPhone: form.kitchenPhone,
                   whatsappPhone: form.whatsappPhone,
                   siteName: form.siteName,
+                  instagramUrl: form.instagramUrl,
                   requireCallForCodNew: form.requireCallForCodNew,
                   codMaxQuantity: form.codMaxQuantity,
                   googleMapsBrowserKey: form.googleMapsBrowserKey,
@@ -194,6 +201,39 @@ function AdminSettings() {
                 />
               </div>
             </div>
+            <div>
+              <label className={labelClass}>Business timezone</label>
+              <select
+                value={form.timezone}
+                onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+                className={inputClass}
+              >
+                {Array.from(
+                  new Set([form.timezone, ...commonTimezones()].filter(Boolean)),
+                ).map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Used for “today / tomorrow” on meals and order cutoffs. Now:{" "}
+                <span className="text-foreground">{formatNowInTimezone(form.timezone)}</span>
+              </p>
+            </div>
+            <div>
+              <label className={labelClass}>Today’s order cut-off (HH:mm)</label>
+              <input
+                type="time"
+                value={form.orderCutoffTime}
+                onChange={(e) => setForm({ ...form, orderCutoffTime: e.target.value || "10:00" })}
+                className={inputClass}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                After this time (in the business timezone), today’s plate can no longer be reserved.
+                Message copy is editable in CMS.
+              </p>
+            </div>
             <Field
               label="Site name"
               value={form.siteName}
@@ -216,6 +256,15 @@ function AdminSettings() {
                 onChange={(v) => setForm({ ...form, whatsappPhone: v })}
               />
             </div>
+            <Field
+              label="Instagram URL"
+              value={form.instagramUrl}
+              onChange={(v) => setForm({ ...form, instagramUrl: v })}
+              placeholder="https://www.instagram.com/yourhandle"
+            />
+            <p className="text-[11px] text-muted-foreground -mt-2">
+              Footer Connect links use Public WhatsApp and Instagram URL.
+            </p>
             <div className="grid sm:grid-cols-2 gap-3">
               <Toggle
                 label="Accepting orders"
@@ -464,7 +513,9 @@ function AdminSettings() {
                     notifyTeamEmail: form.notifyTeamEmail,
                     whatsappMode: form.whatsappMode,
                     whatsappWebhookUrl: form.whatsappWebhookUrl,
-                    whatsappApiToken: form.whatsappApiToken,
+                    ...(whatsappTokenInput.trim()
+                      ? { whatsappApiToken: whatsappTokenInput.trim() }
+                      : {}),
                     emailMode: form.emailMode,
                     emailWebhookUrl: form.emailWebhookUrl,
                     emailFrom: form.emailFrom,
@@ -476,7 +527,7 @@ function AdminSettings() {
                     emailTemplateBody: form.emailTemplateBody,
                   },
                   "Alerts",
-                )
+                ).then(() => setWhatsappTokenInput(""))
               }
             >
               <div className="grid sm:grid-cols-2 gap-2">
@@ -533,10 +584,11 @@ function AdminSettings() {
                 onChange={(v) => setForm({ ...form, whatsappWebhookUrl: v })}
                 placeholder="https://…"
               />
-              <Field
-                label="WhatsApp token"
-                value={form.whatsappApiToken}
-                onChange={(v) => setForm({ ...form, whatsappApiToken: v })}
+              <SecretField
+                configured={Boolean(form.whatsappApiTokenConfigured)}
+                value={whatsappTokenInput}
+                onChange={setWhatsappTokenInput}
+                placeholder="Leave blank to keep existing token"
               />
               <Field
                 label="Email webhook"

@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/table-theory/site-nav";
+import { SiteFooter } from "@/components/table-theory/site-footer";
 import { MealCarousel } from "@/components/table-theory/meal-carousel";
 import { MealModal } from "@/components/table-theory/meal-modal";
 import { OrderSheet } from "@/components/table-theory/order-sheet";
@@ -10,21 +11,24 @@ import { type Meal } from "@/lib/meals";
 import { posts } from "@/lib/posts";
 import { confirmFlutterwavePayment, fetchPublicMeals } from "@/lib/api/backend.functions";
 import { toUiMeal, moneyLabel } from "@/lib/meal-adapter";
+import { cmsDefaults, cmsSeoMeta } from "@/lib/cms";
+import { pageSeoHead } from "@/lib/seo";
+import { formatCutoffLabel } from "@/lib/datetime";
 import type { AppSettings } from "@/lib/types";
 import { ArrowRight, Clock, Leaf, Recycle, Star } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Table Theory — One Plate, Served Daily" },
-      {
-        name: "description",
-        content:
-          "A daily fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
-      },
-    ],
-  }),
+  head: ({ loaderData }) => {
+    const seo = cmsSeoMeta(loaderData?.cms ?? cmsDefaults(), "home");
+    return pageSeoHead({
+      title: seo.title,
+      description: seo.description,
+      ogTitle: seo.ogTitle,
+      ogDescription: seo.ogDescription,
+      path: "/",
+    });
+  },
   loader: async () => {
     try {
       return await fetchPublicMeals();
@@ -37,10 +41,15 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const data = Route.useLoaderData();
+  const defaults = cmsDefaults();
+  const cms = data?.cms ?? defaults;
+  const t = (key: string) => cms[key] || defaults[key] || "";
   const settings: AppSettings = data?.settings ?? {
     currencyCode: "UGX",
     currencySymbol: "USh",
     currencyDecimals: 0,
+    timezone: "Africa/Kampala",
+    orderCutoffTime: "10:00",
     acceptingOrders: true,
     merchantCode: "MTN: *165*3# • Code 247813",
     kitchenPhone: "+256 700 000 000",
@@ -80,6 +89,7 @@ function Index() {
     facebookAuthReady: false,
     instagramAuthReady: false,
     googleMapsBrowserKey: "",
+    instagramUrl: "https://www.instagram.com/",
   };
   const meals: Meal[] = useMemo(() => {
     if (data?.meals?.length) return data.meals.map((m) => toUiMeal(m, settings));
@@ -131,6 +141,11 @@ function Index() {
     setModalMeal(null);
   };
 
+  const openFirstOrderable = () => {
+    const next = meals.find((m) => m.orderable !== false) ?? meals[0];
+    if (next) openOrder(next.id);
+  };
+
   const openCatering = () => {
     setSheetMode("catering");
     setSheetOpen(true);
@@ -149,7 +164,7 @@ function Index() {
 
   return (
     <div id="top" className="min-h-screen bg-background text-foreground">
-      <SiteNav onReserve={() => openOrder(today.id)} />
+      <SiteNav onReserve={openFirstOrderable} />
 
       <main className="pt-24">
         {/* Hero / carousel */}
@@ -157,17 +172,18 @@ function Index() {
           <div className="max-w-screen-xl mx-auto flex flex-col items-center">
             <div className="text-center mb-14 animate-fade-up">
               <p className="text-xs font-medium uppercase tracking-[0.25em] text-muted-foreground mb-4">
-                Today's Service
+                {t("home.service_eyebrow")}
               </p>
-              <h1 className="font-display text-4xl md:text-5xl lg:text-6xl font-medium tracking-tight text-balance leading-[1.05] max-w-[22ch] mx-auto">
-                {today.title}
+              <h1 className="font-display text-4xl md:text-5xl lg:text-6xl font-medium tracking-tight text-balance leading-[1.05] max-w-[22ch] mx-auto transition-opacity duration-300">
+                {active.title}
               </h1>
-              {today.popular && (
+              <p className="mt-3 text-sm text-muted-foreground">{active.dayLabel}</p>
+              {active.popular && (
                 <div className="mt-6 inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
                   <span className="size-1.5 rounded-full bg-emerald-500" />
                   <Star className="size-3 fill-foreground stroke-none" />
                   Most Popular This Week
-                  {today.rating ? ` · ${today.rating.score}/5` : ""}
+                  {active.rating ? ` · ${active.rating.score}/5` : ""}
                 </div>
               )}
             </div>
@@ -183,14 +199,34 @@ function Index() {
               <p className="text-center text-[11px] text-muted-foreground mt-4 uppercase tracking-widest">
                 Swipe or use arrows — meals through the week
               </p>
+              <p className="text-center text-sm text-muted-foreground mt-3">
+                {(t("home.order_cutoff_message") || "Order by {{time}} for today's plate").replace(
+                  /\{\{\s*time\s*\}\}/gi,
+                  formatCutoffLabel(settings.orderCutoffTime || "10:00"),
+                )}
+                {" · "}
+                <Link to="/menu" className="underline underline-offset-4 hover:text-foreground">
+                  This week’s menu
+                </Link>
+              </p>
 
               <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <button
-                  onClick={() => openOrder(active.id)}
-                  className="px-7 py-3.5 bg-primary text-primary-foreground rounded-full text-sm font-medium hover:opacity-90 transition-opacity"
-                >
-                  Reserve {active.dayLabel.split(" · ").pop()} — {moneyLabel(active.price, settings)}
-                </button>
+                {active.orderable !== false ? (
+                  <button
+                    onClick={() => openOrder(active.id)}
+                    className="px-7 py-3.5 bg-primary text-primary-foreground rounded-full text-sm font-medium hover:opacity-90 transition-opacity"
+                  >
+                    Reserve {active.dayLabel.split(" · ").pop()} — {moneyLabel(active.price, settings)}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="px-7 py-3.5 rounded-full bg-muted text-muted-foreground text-sm font-medium cursor-not-allowed"
+                  >
+                    {active.day === "today" ? "Today’s cut-off passed" : "Not available"}
+                  </button>
+                )}
                 <button
                   onClick={() => setModalMeal(active)}
                   className="px-7 py-3.5 rounded-full ring-1 ring-hairline text-sm font-medium hover:ring-foreground/20 transition-all"
@@ -207,14 +243,13 @@ function Index() {
           <div className="max-w-screen-xl mx-auto grid md:grid-cols-[1fr_auto] gap-10 items-end">
             <div className="max-w-[52ch]">
               <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground mb-4">
-                Outside Catering
+                {t("home.catering_eyebrow")}
               </p>
               <h2 className="font-display text-3xl md:text-4xl font-medium tracking-tight text-balance leading-tight">
-                Hosting more than yourself? We cater offices, launches, and private dinners.
+                {t("home.catering_title")}
               </h2>
               <p className="text-muted-foreground leading-relaxed mt-5 max-w-[48ch]">
-                Tight, considered menus for 10 to 500 guests. The kitchen brings the dish — and
-                finishes it in your room.
+                {t("home.catering_body")}
               </p>
             </div>
             <div className="flex gap-3">
@@ -240,33 +275,31 @@ function Index() {
           <div className="max-w-screen-xl mx-auto px-6 py-28">
             <div className="max-w-[52ch] mb-20">
               <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground mb-4">
-                The Philosophy
+                {t("home.philosophy_eyebrow")}
               </p>
               <h2 className="font-display text-3xl md:text-4xl font-medium tracking-tight text-balance leading-tight">
-                Choice is a luxury. Quality is a necessity.
+                {t("home.philosophy_title")}
               </h2>
               <p className="text-muted-foreground leading-relaxed text-pretty mt-6">
-                By focusing our entire kitchen on a single dish every day, we achieve a level of
-                precision and freshness that traditional menus cannot match. Quiet, intentional
-                dining — delivered to your door.
+                {t("home.philosophy_body")}
               </p>
             </div>
 
             <div className="grid md:grid-cols-3 gap-12">
               <Pillar
                 icon={<Clock className="size-4" />}
-                title="Daily Ritual"
-                body="New menu revealed at 6:00 PM every evening for the following day's service."
+                title={t("home.pillar_ritual_title")}
+                body={t("home.pillar_ritual_body")}
               />
               <Pillar
                 icon={<Leaf className="size-4" />}
-                title="Local Focus"
-                body="Ingredients sourced exclusively from regenerative farms within a 50km radius."
+                title={t("home.pillar_local_title")}
+                body={t("home.pillar_local_body")}
               />
               <Pillar
                 icon={<Recycle className="size-4" />}
-                title="Circular Design"
-                body="Every delivery arrives in compostable housing designed to minimise our footprint."
+                title={t("home.pillar_circular_title")}
+                body={t("home.pillar_circular_body")}
               />
             </div>
           </div>
@@ -280,10 +313,10 @@ function Index() {
             <div className="flex items-end justify-between gap-6 mb-12">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground mb-4">
-                  From the Journal
+                  {t("home.journal_eyebrow")}
                 </p>
                 <h2 className="font-display text-3xl md:text-4xl font-medium tracking-tight text-balance leading-tight max-w-[28ch]">
-                  Notes on catering, office lunch, and quiet meals.
+                  {t("home.journal_title")}
                 </h2>
               </div>
               <Link
@@ -322,53 +355,28 @@ function Index() {
           <div className="max-w-screen-xl mx-auto grid md:grid-cols-2 gap-16">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground mb-4">
-                Special Orders
+                {t("home.contact_eyebrow")}
               </p>
               <h2 className="font-display text-3xl md:text-4xl font-medium tracking-tight text-balance leading-tight">
-                For anything outside the daily plate, call the kitchen directly.
+                {t("home.contact_title")}
               </h2>
             </div>
             <div className="space-y-6">
               <ContactRow k="Kitchen Line" v={settings.kitchenPhone} />
               <ContactRow k="WhatsApp" v={settings.whatsappPhone} />
-              <ContactRow k="Hours" v="Tue – Sun · 10:00 – 21:00" />
-              <ContactRow k="Address" v="14 Acacia Avenue, Kololo, Kampala" />
+              <ContactRow k="Hours" v={t("home.hours")} />
+              <ContactRow k="Address" v={t("home.address")} />
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-hairline px-6 py-14">
-        <div className="max-w-screen-xl mx-auto flex flex-col md:flex-row justify-between items-start gap-10">
-          <div className="space-y-3">
-            <span className="font-display font-semibold tracking-tight text-lg">Table Theory</span>
-            <p className="text-sm text-muted-foreground max-w-[32ch]">
-              A fixed-meal delivery experience curated for the intentional diner.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-16 sm:gap-24">
-            <FooterCol
-              title="Connect"
-              items={[
-                { label: "Instagram", href: "#" },
-                { label: "WhatsApp", href: "#" },
-              ]}
-            />
-            <FooterCol
-              title="Legal"
-              items={[
-                { label: "Privacy", href: "#" },
-                { label: "Terms", href: "#" },
-                { label: "Team portal", href: "/portal" },
-              ]}
-            />
-          </div>
-        </div>
-        <div className="max-w-screen-xl mx-auto mt-12 pt-6 border-t border-hairline flex justify-between items-center text-[10px] text-muted-foreground uppercase tracking-widest">
-          <p>© 2026 Table Theory</p>
-          <p>Served Daily</p>
-        </div>
-      </footer>
+      <SiteFooter
+        siteName={settings.siteName}
+        tagline={t("home.footer_tagline")}
+        instagramUrl={settings.instagramUrl}
+        whatsappPhone={settings.whatsappPhone}
+      />
 
       <MealModal
         meal={modalMeal}
@@ -408,25 +416,6 @@ function ContactRow({ k, v }: { k: string; v: string }) {
         {k}
       </span>
       <span className="text-sm text-foreground/90">{v}</span>
-    </div>
-  );
-}
-
-function FooterCol({ title, items }: { title: string; items: { label: string; href: string }[] }) {
-  return (
-    <div className="space-y-4">
-      <h5 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-        {title}
-      </h5>
-      <ul className="text-sm space-y-2 text-foreground/80">
-        {items.map((it) => (
-          <li key={it.label}>
-            <a href={it.href} className="hover:text-foreground transition-colors">
-              {it.label}
-            </a>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

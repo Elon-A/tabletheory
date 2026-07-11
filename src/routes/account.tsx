@@ -44,6 +44,7 @@ function AccountPage() {
   const [regPhone, setRegPhone] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
+  const [claimOrderNo, setClaimOrderNo] = useState("");
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -128,6 +129,7 @@ function AccountPage() {
           phone: regPhone,
           email: regEmail || undefined,
           password: regPassword,
+          claimOrderNo: claimOrderNo.trim() || undefined,
         },
       });
       setCustomer(profile);
@@ -228,6 +230,14 @@ function AccountPage() {
                 <h1 className="font-display text-3xl font-medium tracking-tight">
                   {customer.name}
                 </h1>
+                {customer.orderCount > 0 && (
+                  <div className="mt-4 inline-flex items-center gap-2 rounded-full ring-1 ring-hairline bg-surface px-3.5 py-1.5 text-xs font-medium">
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                    {customer.orderCount === 1
+                      ? "You've ordered once — welcome back"
+                      : `You've ordered ${customer.orderCount} times`}
+                  </div>
+                )}
                 <p className="text-sm text-muted-foreground mt-2">
                   Saved details fill in automatically when you reserve a plate.
                   {[
@@ -474,15 +484,24 @@ function AccountPage() {
                       autoComplete="email"
                     />
                   </Field>
-                  <Field label="Password">
+                  <Field label="Password (min 8 characters)">
                     <input
                       type="password"
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       required
-                      minLength={6}
+                      minLength={8}
                       className={inputClass}
                       autoComplete="new-password"
+                    />
+                  </Field>
+                  <Field label="Claim order # (only if this phone already ordered as guest)">
+                    <input
+                      value={claimOrderNo}
+                      onChange={(e) => setClaimOrderNo(e.target.value)}
+                      placeholder="e.g. TT-…"
+                      className={inputClass}
+                      autoComplete="off"
                     />
                   </Field>
                   <button

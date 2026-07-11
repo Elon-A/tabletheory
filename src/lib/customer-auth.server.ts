@@ -1,5 +1,5 @@
 import { useSession } from "@tanstack/react-start/server";
-import { loadEnvFile } from "./env.server";
+import { getSessionSecret } from "./security.server";
 
 export type CustomerAuthUser = {
   customerId: number;
@@ -11,17 +11,10 @@ export type CustomerAuthUser = {
 const SESSION_NAME = "tt_customer_session";
 const MAX_AGE_SEC = 60 * 60 * 24 * 30;
 
-function sessionPassword() {
-  loadEnvFile();
-  const secret = process.env.SESSION_SECRET ?? "";
-  if (secret.length >= 32) return secret;
-  return (secret || "table-theory-dev-secret").padEnd(32, "x");
-}
-
 function sessionConfig() {
   return {
     name: SESSION_NAME,
-    password: sessionPassword(),
+    password: getSessionSecret(),
     maxAge: MAX_AGE_SEC,
     cookie: {
       httpOnly: true,
@@ -34,6 +27,7 @@ function sessionConfig() {
 
 export async function createCustomerSession(user: CustomerAuthUser) {
   const session = await useSession<CustomerAuthUser>(sessionConfig());
+  await session.clear();
   await session.update({
     customerId: user.customerId,
     name: user.name,

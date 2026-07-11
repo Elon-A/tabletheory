@@ -3,12 +3,17 @@ import type { AppSettings, MealRecord } from "./types";
 import { formatMoney } from "./types";
 
 /** Adapt DB meal + settings into the existing UI Meal shape. */
-export function toUiMeal(meal: MealRecord, settings: AppSettings): Meal {
+export function toUiMeal(
+  meal: MealRecord & { orderable?: boolean },
+  settings: AppSettings,
+): Meal {
   return {
     id: String(meal.id),
     day: meal.day,
     dayLabel: meal.dayLabel,
     dateLabel: meal.dateLabel,
+    serviceDate: meal.serviceDate,
+    orderable: meal.orderable !== false,
     title: meal.title,
     shortDescription: meal.shortDescription,
     longDescription: meal.longDescription,

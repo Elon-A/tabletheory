@@ -31,6 +31,13 @@ export function SiteNav({ onReserve }: { onReserve: () => void }) {
               Catering
             </Link>
             <Link
+              to="/menu"
+              className="hover:text-foreground transition-colors"
+              activeProps={{ className: "text-foreground" }}
+            >
+              This week
+            </Link>
+            <Link
               to="/blog"
               className="hover:text-foreground transition-colors"
               activeProps={{ className: "text-foreground" }}

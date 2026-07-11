@@ -236,6 +236,9 @@ async function main() {
   );
 
   const defaults: [string, string][] = [
+    ["timezone", "Africa/Kampala"],
+    ["order_cutoff_time", "10:00"],
+    ["instagram_url", "https://www.instagram.com/"],
     ["notify_whatsapp_enabled", "0"],
     ["notify_email_enabled", "0"],
     ["notify_on_new_order", "1"],
@@ -442,6 +445,33 @@ async function main() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     "order_staff_notes",
   );
+
+  await tryQuery(
+    conn,
+    `CREATE TABLE IF NOT EXISTS cms_content (
+      content_key VARCHAR(120) NOT NULL PRIMARY KEY,
+      page_group VARCHAR(64) NOT NULL,
+      label VARCHAR(255) NOT NULL,
+      body MEDIUMTEXT NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY idx_cms_group (page_group)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    "cms_content",
+  );
+
+  await conn.query(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+    ["instagram_url", "https://www.instagram.com/"],
+  );
+  console.log("OK: instagram_url default");
+
+  await conn.query(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+    ["order_cutoff_time", "10:00"],
+  );
+  console.log("OK: order_cutoff_time default");
 
   await conn.end();
   console.log("Migration complete.");

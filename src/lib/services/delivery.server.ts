@@ -619,7 +619,7 @@ export async function issueApiToken(input: {
   await ensureDeliveryColumns();
   const raw = `tt_${randomBytes(24).toString("hex")}`;
   const tokenHash = hashToken(raw);
-  const days = input.daysValid ?? 60;
+  const days = Math.min(30, Math.max(1, input.daysValid ?? 14));
   await execute(
     `INSERT INTO api_tokens (token_hash, subject_type, subject_id, label, expires_at)
      VALUES (:hash, :type, :id, :label, DATE_ADD(NOW(), INTERVAL :days DAY))`,
@@ -651,4 +651,15 @@ export async function resolveApiToken(rawToken: string) {
   );
   if (!row) return null;
   return { subjectType: row.subject_type, subjectId: row.subject_id };
+}
+
+export async function revokeApiTokensForSubject(
+  subjectType: "staff" | "customer",
+  subjectId: number,
+) {
+  await ensureDeliveryColumns();
+  await execute(
+    `DELETE FROM api_tokens WHERE subject_type = :type AND subject_id = :id`,
+    { type: subjectType, id: subjectId },
+  );
 }

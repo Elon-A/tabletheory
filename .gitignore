@@ -51,3 +51,8 @@ coverage/
 # Optional: use bun.lock OR package-lock.json, not both in repo
 # Uncomment if you standardize on Bun only:
 # package-lock.json
+
+# User-uploaded files (keep empty dirs via .gitkeep only)
+public/uploads/**
+!public/uploads/**/
+!public/uploads/**/.gitkeep

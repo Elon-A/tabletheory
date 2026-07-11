@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   BarChart3,
   Bike,
+  FileText,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -32,6 +33,7 @@ const adminNav: NavItem[] = [
   { to: "/admin/analytics", label: "Analytics", icon: <BarChart3 className="size-4" /> },
   { to: "/admin/promos", label: "Promotions", icon: <Percent className="size-4" /> },
   { to: "/admin/feedback", label: "Feedback", icon: <MessageSquare className="size-4" /> },
+  { to: "/admin/cms", label: "CMS", icon: <FileText className="size-4" /> },
   { to: "/admin/staff", label: "Staff", icon: <UserCog className="size-4" /> },
   { to: "/admin/settings", label: "Settings", icon: <Settings className="size-4" /> },
 ];

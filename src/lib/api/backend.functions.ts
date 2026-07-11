@@ -48,7 +48,10 @@ import {
   setCustomerRestrictions,
   updateCustomer,
 } from "../services/customers.server";
-import { listAllMeals, listUpcomingMeals, upsertMeal } from "../services/meals.server";
+import { listAllMeals, listThisWeekMeals, listUpcomingMeals, upsertMeal } from "../services/meals.server";
+import { saveMealImageFromDataUrl } from "../services/uploads.server";
+import { CMS_FIELDS, getCmsMap, upsertCmsContent } from "../services/cms.server";
+import { sanitizeCmsHtml } from "../sanitize-html";
 import {
   listNotifications,
   sendTestNotification,
@@ -97,6 +100,12 @@ import {
 } from "../services/promos.server";
 import { getAppSettings, updateAppSettings } from "../services/settings.server";
 import {
+  assertRateLimit,
+  clientKeyFromHeaders,
+  toAdminSettings,
+  toPublicSettings,
+} from "../security.server";
+import {
   adminResetPassword,
   authenticateStaff,
   changeOwnPassword,
@@ -133,13 +142,100 @@ function userPayload(user: {
 // ——— Public ———
 
 export const fetchSettings = createServerFn({ method: "GET" }).handler(async () => {
-  return getAppSettings();
+  return toPublicSettings(await getAppSettings());
+});
+
+/** Full settings for admin UI (secrets never echoed — only “configured” flags). */
+export const fetchAdminSettings = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  return toAdminSettings(await getAppSettings());
 });
 
 export const fetchPublicMeals = createServerFn({ method: "GET" }).handler(async () => {
-  const [meals, settings] = await Promise.all([listUpcomingMeals(7), getAppSettings()]);
-  return { meals, settings };
+  const [meals, settings, cms] = await Promise.all([
+    listUpcomingMeals(7),
+    getAppSettings(),
+    getCmsMap("home"),
+  ]);
+  return { meals, settings: toPublicSettings(settings), cms };
 });
+
+export const fetchWeekMenu = createServerFn({ method: "GET" }).handler(async () => {
+  const [meals, settings, cms, home] = await Promise.all([
+    listThisWeekMeals(),
+    getAppSettings(),
+    getCmsMap("menu"),
+    getCmsMap("home"),
+  ]);
+  return {
+    meals,
+    settings: toPublicSettings(settings),
+    cms: { ...home, ...cms },
+  };
+});
+
+export const fetchLegalPage = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ page: z.enum(["terms", "privacy"]) }))
+  .handler(async ({ data }) => {
+    const [settings, cms] = await Promise.all([getAppSettings(), getCmsMap(data.page)]);
+    const home = await getCmsMap("home");
+    return {
+      settings: toPublicSettings(settings),
+      cms,
+      footerTagline: home["home.footer_tagline"] ?? "",
+    };
+  });
+
+export const fetchPublicCms = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ group: z.enum(["home", "terms", "privacy", "catering", "menu"]) }))
+  .handler(async ({ data }) => getCmsMap(data.group));
+
+export const fetchCmsContent = createServerFn({ method: "GET" }).handler(async () => {
+  await requireManagerOrAdmin();
+  const map = await getCmsMap();
+  return {
+    fields: CMS_FIELDS.map((f) => ({
+      key: f.key,
+      group: f.group,
+      label: f.label,
+      multiline: f.multiline,
+      html: Boolean(f.html),
+      seo: Boolean(f.seo),
+      hint: f.hint ?? "",
+      value: map[f.key] ?? f.defaultValue,
+    })),
+  };
+});
+
+export const saveCmsContent = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      entries: z.record(z.string(), z.string().max(100_000)),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    const cleaned: Record<string, string> = {};
+    const byKey = new Map(CMS_FIELDS.map((f) => [f.key, f]));
+    for (const [key, raw] of Object.entries(data.entries)) {
+      const meta = byKey.get(key);
+      if (!meta) continue;
+      cleaned[key] = meta.html ? sanitizeCmsHtml(raw) : raw;
+    }
+    const map = await upsertCmsContent(cleaned);
+    return {
+      fields: CMS_FIELDS.map((f) => ({
+        key: f.key,
+        group: f.group,
+        label: f.label,
+        multiline: f.multiline,
+        html: Boolean(f.html),
+        seo: Boolean(f.seo),
+        hint: f.hint ?? "",
+        value: map[f.key] ?? f.defaultValue,
+      })),
+    };
+  });
 
 export const createOrder = createServerFn({ method: "POST" })
   .inputValidator(
@@ -215,6 +311,7 @@ export const loginStaff = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
+    assertRateLimit(`staff-login:${data.email.toLowerCase()}`, 10, 15 * 60_000);
     const user = await authenticateStaff(data.email, data.password);
     if (!user) throw new Error("Invalid email or password.");
     await createAuthSession({
@@ -241,7 +338,7 @@ export const changePassword = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       currentPassword: z.string().min(1).max(100),
-      newPassword: z.string().min(6).max(100),
+      newPassword: z.string().min(8).max(100),
     }),
   )
   .handler(async ({ data }) => {
@@ -272,15 +369,18 @@ export const registerCustomer = createServerFn({ method: "POST" })
       name: z.string().min(2).max(120),
       phone: z.string().min(7).max(32),
       email: z.string().email().max(160).optional().or(z.literal("")),
-      password: z.string().min(6).max(100),
+      password: z.string().min(8).max(100),
+      claimOrderNo: z.string().max(40).optional(),
     }),
   )
   .handler(async ({ data }) => {
+    assertRateLimit(`customer-register:${data.phone}`, 8, 60 * 60_000);
     const user = await registerCustomerAccount({
       name: data.name,
       phone: data.phone,
       email: data.email?.trim() || undefined,
       password: data.password,
+      claimOrderNo: data.claimOrderNo,
     });
     await createCustomerSession(user);
     const profile = await getCustomerProfile(user.customerId);
@@ -295,6 +395,7 @@ export const loginCustomer = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
+    assertRateLimit(`customer-login:${data.identifier.toLowerCase()}`, 10, 15 * 60_000);
     const user = await authenticateCustomer(data.identifier, data.password);
     if (!user) throw new Error("Invalid phone/email or password.");
     await createCustomerSession(user);
@@ -345,7 +446,7 @@ export const changeCustomerAccountPassword = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       currentPassword: z.string().min(1).max(100).optional().or(z.literal("")),
-      newPassword: z.string().min(6).max(100),
+      newPassword: z.string().min(8).max(100),
     }),
   )
   .handler(async ({ data }) => {
@@ -444,6 +545,11 @@ export const saveSettings = createServerFn({ method: "POST" })
       currencyCode: z.string().min(1).max(8).optional(),
       currencySymbol: z.string().min(1).max(12).optional(),
       currencyDecimals: z.number().int().min(0).max(4).optional(),
+      timezone: z.string().min(1).max(64).optional(),
+      orderCutoffTime: z
+        .string()
+        .regex(/^\d{1,2}:\d{2}$/, "Use HH:mm (24-hour) for cut-off time.")
+        .optional(),
       acceptingOrders: z.boolean().optional(),
       merchantCode: z.string().max(200).optional(),
       kitchenPhone: z.string().max(40).optional(),
@@ -480,6 +586,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       facebookAppId: z.string().max(200).optional(),
       facebookAppSecret: z.string().max(200).optional(),
       googleMapsBrowserKey: z.string().max(200).optional(),
+      instagramUrl: z.string().max(300).optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -523,16 +630,13 @@ export const saveSettings = createServerFn({ method: "POST" })
     const touchesFlw = flwKeys.some((k) => data[k] !== undefined);
     const touchesSocial = socialKeys.some((k) => data[k] !== undefined);
     if (touchesNotify || touchesFlw || touchesSocial) {
-      if (!canConfigureNotifications(user.role) && user.role !== "admin") {
-        throw new Error("Only admins can configure payment/notification automation.");
-      }
-      if ((touchesFlw || touchesSocial) && user.role !== "admin") {
-        throw new Error("Only admins can configure payment and social sign-in.");
+      if (user.role !== "admin") {
+        throw new Error("Only admins can configure payment, social sign-in, and notification automation.");
       }
     } else if (user.role !== "admin" && user.role !== "manager") {
       throw new Error("Manager or admin access required.");
     }
-    return updateAppSettings(data);
+    return toAdminSettings(await updateAppSettings(data));
   });
 
 export const fetchNotifications = createServerFn({ method: "GET" }).handler(async () => {
@@ -565,7 +669,7 @@ export const saveMeal = createServerFn({ method: "POST" })
       id: z.number().int().positive().optional(),
       slug: z.string().min(1).max(64),
       serviceDate: z.string().min(8),
-      title: z.string().min(2).max(255),
+      title: z.string().min(2).max(28),
       shortDescription: z.string().max(500),
       longDescription: z.string().min(2),
       price: z.number().positive(),
@@ -579,6 +683,18 @@ export const saveMeal = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireManagerOrAdmin();
     return upsertMeal(data);
+  });
+
+export const uploadMealImage = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      dataUrl: z.string().min(32).max(6_000_000),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    const imageUrl = await saveMealImageFromDataUrl(data.dataUrl);
+    return { imageUrl };
   });
 
 export const fetchPromos = createServerFn({ method: "GET" }).handler(async () => {
@@ -631,7 +747,7 @@ export const addStaff = createServerFn({ method: "POST" })
     z.object({
       name: z.string().min(2).max(120),
       email: z.string().email(),
-      password: z.string().min(6).max(100),
+      password: z.string().min(8).max(100),
       role: z.enum(["admin", "manager", "staff", "kitchen", "rider"]).optional(),
     }),
   )
@@ -640,26 +756,32 @@ export const addStaff = createServerFn({ method: "POST" })
     if (data.role === "admin" && user.role !== "admin") {
       throw new Error("Only admins can create admin accounts.");
     }
+    if (data.role === "manager" && user.role !== "admin") {
+      throw new Error("Only admins can create manager accounts.");
+    }
     return createStaffMember(data);
   });
 
 export const setStaffStatus = createServerFn({ method: "POST" })
   .inputValidator(z.object({ id: z.number().int().positive(), active: z.boolean() }))
   .handler(async ({ data }) => {
-    await requireManagerOrAdmin();
-    return setStaffActive(data.id, data.active);
+    const user = await requireManagerOrAdmin();
+    return setStaffActive(data.id, data.active, { role: user.role, userId: user.userId });
   });
 
 export const resetStaffPassword = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       id: z.number().int().positive(),
-      newPassword: z.string().min(6).max(100),
+      newPassword: z.string().min(8).max(100),
     }),
   )
   .handler(async ({ data }) => {
-    await requireManagerOrAdmin();
-    return adminResetPassword(data.id, data.newPassword);
+    const user = await requireManagerOrAdmin();
+    return adminResetPassword(data.id, data.newPassword, {
+      role: user.role,
+      userId: user.userId,
+    });
   });
 
 // ——— Customers ———
@@ -1016,7 +1138,10 @@ export const confirmFlutterwavePayment = createServerFn({ method: "POST" })
       txRef: z.string().max(64).optional(),
     }),
   )
-  .handler(async ({ data }) => confirmFlutterwaveCheckout(data));
+  .handler(async ({ data }) => {
+    assertRateLimit(`flw-confirm:${data.transactionId}`, 20, 15 * 60_000);
+    return confirmFlutterwaveCheckout(data);
+  });
 
 export const fetchLocations = createServerFn({ method: "GET" })
   .inputValidator(

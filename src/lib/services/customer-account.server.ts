@@ -14,6 +14,8 @@ export type CustomerProfile = {
   googleLinked: boolean;
   facebookLinked: boolean;
   instagramLinked: boolean;
+  /** Non-cancelled daily orders attributed to this customer */
+  orderCount: number;
 };
 
 type AccountRow = RowDataPacket & {
@@ -35,7 +37,7 @@ function normalizePhone(phone: string) {
   return phone.replace(/\s+/g, "").trim();
 }
 
-function mapProfile(row: AccountRow): CustomerProfile {
+function mapProfile(row: AccountRow, orderCount = 0): CustomerProfile {
   return {
     id: row.id,
     name: row.name?.trim() || "Guest",
@@ -47,6 +49,7 @@ function mapProfile(row: AccountRow): CustomerProfile {
     googleLinked: Boolean(row.google_id),
     facebookLinked: Boolean(row.facebook_id),
     instagramLinked: Boolean(row.instagram_id),
+    orderCount,
   };
 }
 
@@ -123,7 +126,13 @@ async function getAccountByEmail(email: string) {
 
 export async function getCustomerProfile(customerId: number): Promise<CustomerProfile | null> {
   const row = await getAccountById(customerId);
-  return row ? mapProfile(row) : null;
+  if (!row) return null;
+  const countRow = await queryOne<RowDataPacket & { c: number }>(
+    `SELECT COUNT(*) AS c FROM orders
+     WHERE customer_id = :id AND status <> 'cancelled'`,
+    { id: customerId },
+  );
+  return mapProfile(row, Number(countRow?.c ?? 0));
 }
 
 export async function registerCustomerAccount(input: {
@@ -131,8 +140,11 @@ export async function registerCustomerAccount(input: {
   phone: string;
   email?: string;
   password: string;
+  /** Recent order number required to claim a guest phone that already has orders */
+  claimOrderNo?: string;
 }): Promise<CustomerAuthUser> {
   await ensureCustomerAccountColumns();
+  const { assertPasswordStrength } = await import("../security.server");
   const name = input.name.trim().slice(0, 120);
   const phone = normalizePhone(input.phone);
   const email = input.email?.trim().toLowerCase() || null;
@@ -140,7 +152,7 @@ export async function registerCustomerAccount(input: {
 
   if (name.length < 2) throw new Error("Please enter your name.");
   if (phone.length < 7) throw new Error("Please enter a valid phone number.");
-  if (password.length < 6) throw new Error("Password must be at least 6 characters.");
+  assertPasswordStrength(password);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Please enter a valid email.");
   }
@@ -153,6 +165,23 @@ export async function registerCustomerAccount(input: {
   const hash = await bcrypt.hash(password, 10);
 
   if (existing) {
+    // Guest / OAuth-only row — require proof of ownership via a matching order number
+    const claimNo = (input.claimOrderNo ?? "").trim();
+    if (!claimNo) {
+      throw new Error(
+        "This phone already has guest orders. Enter a recent order number (e.g. TT-…) to claim the account.",
+      );
+    }
+    const order = await queryOne<RowDataPacket & { id: number }>(
+      `SELECT id FROM orders
+       WHERE order_no = :orderNo AND phone = :phone
+       ORDER BY id DESC LIMIT 1`,
+      { orderNo: claimNo, phone },
+    );
+    if (!order) {
+      throw new Error("That order number does not match this phone. Check and try again.");
+    }
+
     await execute(
       `UPDATE customers SET
          name = :name,
@@ -245,6 +274,11 @@ export async function upsertCustomerFromGoogle(input: {
         byEmail.blocked_reason?.trim() || "This account is blocked from ordering.",
       );
     }
+    if (byEmail.password_hash) {
+      throw new Error(
+        "An account with this email already exists. Sign in with your password first.",
+      );
+    }
     if (byEmail.google_id && byEmail.google_id !== input.googleId) {
       throw new Error("This email is linked to a different Google account.");
     }
@@ -305,32 +339,8 @@ export async function upsertCustomerFromMeta(input: {
     return toAuthUser(updated);
   }
 
-  if (email) {
-    const byEmail = await getAccountByEmail(email);
-    if (byEmail) {
-      if (byEmail.blocked) {
-        throw new Error(
-          byEmail.blocked_reason?.trim() || "This account is blocked from ordering.",
-        );
-      }
-      const existingId =
-        input.provider === "facebook" ? byEmail.facebook_id : byEmail.instagram_id;
-      if (existingId && existingId !== input.providerId) {
-        throw new Error(`This email is linked to a different ${label} account.`);
-      }
-      await execute(
-        `UPDATE customers SET
-           ${idCol} = :providerId,
-           name = COALESCE(NULLIF(:name, ''), name),
-           email = COALESCE(:email, email)
-         WHERE id = :id`,
-        { id: byEmail.id, providerId: input.providerId, name, email },
-      );
-      const linked = await getAccountById(byEmail.id);
-      if (!linked) throw new Error(`Could not sign in with ${label}.`);
-      return toAuthUser(linked);
-    }
-  }
+  // Do not auto-link Meta accounts by email — Facebook emails are often unverified.
+  // Only match by provider id (above) or create a new customer row.
 
   const result = await execute(
     `INSERT INTO customers (name, phone, email, ${idCol})
@@ -388,7 +398,9 @@ export async function updateCustomerProfile(
 
   const updated = await getAccountById(customerId);
   if (!updated) throw new Error("Account not found.");
-  return mapProfile(updated);
+  const profile = await getCustomerProfile(customerId);
+  if (!profile) throw new Error("Account not found.");
+  return profile;
 }
 
 export async function saveCustomerDeliveryPrefs(
@@ -458,7 +470,9 @@ export async function changeCustomerPassword(
   currentPassword: string,
   newPassword: string,
 ) {
-  if (newPassword.length < 6) throw new Error("New password must be at least 6 characters.");
+  const { assertPasswordStrength } = await import("../security.server");
+  const { revokeApiTokensForSubject } = await import("./delivery.server");
+  assertPasswordStrength(newPassword);
   const row = await getAccountById(customerId);
   if (!row) throw new Error("Account not found.");
   if (!row.password_hash) {
@@ -471,12 +485,15 @@ export async function changeCustomerPassword(
     id: customerId,
     hash,
   });
+  await revokeApiTokensForSubject("customer", customerId).catch(() => undefined);
   return { ok: true as const };
 }
 
 /** Allow Google-only users to set a password (no current password required). */
 export async function setCustomerPasswordIfMissing(customerId: number, newPassword: string) {
-  if (newPassword.length < 6) throw new Error("Password must be at least 6 characters.");
+  const { assertPasswordStrength } = await import("../security.server");
+  const { revokeApiTokensForSubject } = await import("./delivery.server");
+  assertPasswordStrength(newPassword);
   const row = await getAccountById(customerId);
   if (!row) throw new Error("Account not found.");
   if (row.password_hash) throw new Error("A password is already set. Use change password instead.");
@@ -485,5 +502,6 @@ export async function setCustomerPasswordIfMissing(customerId: number, newPasswo
     id: customerId,
     hash,
   });
+  await revokeApiTokensForSubject("customer", customerId).catch(() => undefined);
   return { ok: true as const };
 }

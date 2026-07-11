@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2";
 import { getCustomerAuthUser } from "../customer-auth.server";
+import { todayInTimezone, isTodayOrderCutoffPassed, formatCutoffLabel } from "../datetime";
 import { execute, queryOne, queryRows } from "../db.server";
 import { getAppSettings } from "./settings.server";
 import { getMealById } from "./meals.server";
@@ -554,9 +555,14 @@ export async function placeDailyOrder(input: {
   const meal = await getMealById(input.mealId);
   if (!meal || !meal.available) throw new Error("That meal is not available.");
   const serviceDay = meal.serviceDate.slice(0, 10);
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayInTimezone(settings.timezone);
   if (serviceDay < todayStr) {
     throw new Error("That meal day has already passed. Please choose an upcoming plate.");
+  }
+  if (isTodayOrderCutoffPassed(serviceDay, settings.orderCutoffTime, settings.timezone)) {
+    throw new Error(
+      `Today's plate is closed — orders cut off at ${formatCutoffLabel(settings.orderCutoffTime)}. Choose another day.`,
+    );
   }
 
   const location = await getDeliveryLocation(input.locationId);
@@ -672,8 +678,8 @@ export async function placeDailyOrder(input: {
 
   let checkoutUrl: string | null = null;
   if (payment === "card") {
-    const origin = (input.checkoutOrigin || "").replace(/\/$/, "");
-    if (!origin) throw new Error("Missing checkout origin for online payment.");
+    const { assertAllowedCheckoutOrigin } = await import("../security.server");
+    const origin = assertAllowedCheckoutOrigin(input.checkoutOrigin || "");
     const session = await createFlutterwaveCheckout({
       orderNo,
       orderId: result.insertId,
@@ -767,8 +773,29 @@ export async function confirmFlutterwaveCheckout(input: {
   });
   if (!row) throw new Error("Order not found for this payment.");
 
-  if (verified.amount != null && Number(verified.amount) < Number(row.total)) {
+  if (row.payment_method !== "card") {
+    throw new Error("This order is not an online (Flutterwave) payment.");
+  }
+  if (row.payment_received) {
+    return { orderNo: row.order_no, paid: true };
+  }
+
+  const paidAmount = Number(verified.amount);
+  const expected = Number(row.total);
+  if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - expected) > 0.01) {
     throw new Error("Paid amount does not match the order total.");
+  }
+
+  const paidCurrency = String(verified.currency ?? "")
+    .trim()
+    .toUpperCase();
+  if (paidCurrency && paidCurrency !== String(row.currency_code).toUpperCase()) {
+    throw new Error("Paid currency does not match the order.");
+  }
+
+  // Prefer matching the stored Flutterwave tx_ref when present
+  if (row.stripe_session_id && verified.tx_ref && row.stripe_session_id !== verified.tx_ref) {
+    throw new Error("Payment reference does not match this order.");
   }
 
   await execute(

@@ -10,6 +10,10 @@ export type AppSettings = {
   currencyCode: string;
   currencySymbol: string;
   currencyDecimals: number;
+  /** IANA timezone for “today” / meal day labels (e.g. Africa/Kampala) */
+  timezone: string;
+  /** HH:mm cut-off for ordering today's plate (business timezone) */
+  orderCutoffTime: string;
   acceptingOrders: boolean;
   merchantCode: string;
   kitchenPhone: string;
@@ -58,6 +62,8 @@ export type AppSettings = {
   instagramAuthReady: boolean;
   /** Google Maps JavaScript API key (browser) for live tracking */
   googleMapsBrowserKey: string;
+  /** Public Instagram profile URL for the footer */
+  instagramUrl: string;
 };
 
 export type DeliveryLocationRecord = {

@@ -1,5 +1,7 @@
 import { useSession } from "@tanstack/react-start/server";
-import { loadEnvFile } from "./env.server";
+import { queryOne } from "./db.server";
+import type { RowDataPacket } from "mysql2";
+import { getSessionSecret } from "./security.server";
 import type { StaffRole } from "./types";
 
 export type AuthUser = {
@@ -14,17 +16,10 @@ export type PortalDesk = "admin" | "staff" | "rider";
 const SESSION_NAME = "tt_session";
 const MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
-function sessionPassword() {
-  loadEnvFile();
-  const secret = process.env.SESSION_SECRET ?? "";
-  if (secret.length >= 32) return secret;
-  return (secret || "table-theory-dev-secret").padEnd(32, "x");
-}
-
 function sessionConfig() {
   return {
     name: SESSION_NAME,
-    password: sessionPassword(),
+    password: getSessionSecret(),
     maxAge: MAX_AGE_SEC,
     cookie: {
       httpOnly: true,
@@ -37,6 +32,7 @@ function sessionConfig() {
 
 export async function createAuthSession(user: AuthUser) {
   const session = await useSession<AuthUser>(sessionConfig());
+  await session.clear();
   await session.update({
     userId: user.userId,
     name: user.name,
@@ -55,11 +51,24 @@ export async function getAuthUser(): Promise<AuthUser | null> {
     const session = await useSession<AuthUser>(sessionConfig());
     const data = session.data;
     if (!data?.userId || !data.email || !data.role) return null;
+
+    // Re-validate against DB so demotions / deactivations take effect immediately
+    const row = await queryOne<
+      RowDataPacket & { id: number; name: string; email: string; role: StaffRole; active: number }
+    >(
+      `SELECT id, name, email, role, active FROM staff_users WHERE id = :id LIMIT 1`,
+      { id: data.userId },
+    );
+    if (!row || !row.active) {
+      await session.clear();
+      return null;
+    }
+
     return {
-      userId: data.userId,
-      name: data.name ?? "",
-      email: data.email,
-      role: data.role,
+      userId: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
     };
   } catch {
     return null;
@@ -141,4 +150,13 @@ export function canConfigureNotifications(role: StaffRole) {
 
 export function canManageStaffAccounts(role: StaffRole) {
   return role === "admin" || role === "manager";
+}
+
+/** Whether `actor` may reset password / deactivate `targetRole`. */
+export function canManageStaffTarget(actorRole: StaffRole, targetRole: StaffRole) {
+  if (actorRole === "admin") return true;
+  if (actorRole === "manager") {
+    return targetRole === "staff" || targetRole === "kitchen" || targetRole === "rider";
+  }
+  return false;
 }

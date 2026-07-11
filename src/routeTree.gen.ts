@@ -9,9 +9,12 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as RiderRouteImport } from './routes/rider'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PortalRouteImport } from './routes/portal'
+import { Route as MenuRouteImport } from './routes/menu'
 import { Route as CateringRouteImport } from './routes/catering'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AccountRouteImport } from './routes/account'
@@ -31,6 +34,7 @@ import { Route as AdminMealsRouteImport } from './routes/admin/meals'
 import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
 import { Route as AdminFeedbackRouteImport } from './routes/admin/feedback'
 import { Route as AdminCustomersRouteImport } from './routes/admin/customers'
+import { Route as AdminCmsRouteImport } from './routes/admin/cms'
 import { Route as AdminCateringRouteImport } from './routes/admin/catering'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
 import { Route as AccountOrdersRouteImport } from './routes/account.orders'
@@ -39,6 +43,11 @@ import { Route as AuthGoogleCallbackRouteImport } from './routes/auth.google.cal
 import { Route as AuthFacebookCallbackRouteImport } from './routes/auth.facebook.callback'
 import { Route as AccountOrdersOrderNoRouteImport } from './routes/account.orders.$orderNo'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffRoute = StaffRouteImport.update({
   id: '/staff',
   path: '/staff',
@@ -49,9 +58,19 @@ const RiderRoute = RiderRouteImport.update({
   path: '/rider',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PortalRoute = PortalRouteImport.update({
   id: '/portal',
   path: '/portal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MenuRoute = MenuRouteImport.update({
+  id: '/menu',
+  path: '/menu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CateringRoute = CateringRouteImport.update({
@@ -149,6 +168,11 @@ const AdminCustomersRoute = AdminCustomersRouteImport.update({
   path: '/customers',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCmsRoute = AdminCmsRouteImport.update({
+  id: '/cms',
+  path: '/cms',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminCateringRoute = AdminCateringRouteImport.update({
   id: '/catering',
   path: '/catering',
@@ -190,12 +214,16 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/catering': typeof CateringRoute
+  '/menu': typeof MenuRoute
   '/portal': typeof PortalRoute
+  '/privacy': typeof PrivacyRoute
   '/rider': typeof RiderRouteWithChildren
   '/staff': typeof StaffRouteWithChildren
+  '/terms': typeof TermsRoute
   '/account/orders': typeof AccountOrdersRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/catering': typeof AdminCateringRoute
+  '/admin/cms': typeof AdminCmsRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/feedback': typeof AdminFeedbackRoute
   '/admin/locations': typeof AdminLocationsRoute
@@ -220,10 +248,14 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRouteWithChildren
   '/catering': typeof CateringRoute
+  '/menu': typeof MenuRoute
   '/portal': typeof PortalRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/account/orders': typeof AccountOrdersRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/catering': typeof AdminCateringRoute
+  '/admin/cms': typeof AdminCmsRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/feedback': typeof AdminFeedbackRoute
   '/admin/locations': typeof AdminLocationsRoute
@@ -250,12 +282,16 @@ export interface FileRoutesById {
   '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/catering': typeof CateringRoute
+  '/menu': typeof MenuRoute
   '/portal': typeof PortalRoute
+  '/privacy': typeof PrivacyRoute
   '/rider': typeof RiderRouteWithChildren
   '/staff': typeof StaffRouteWithChildren
+  '/terms': typeof TermsRoute
   '/account/orders': typeof AccountOrdersRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/catering': typeof AdminCateringRoute
+  '/admin/cms': typeof AdminCmsRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/feedback': typeof AdminFeedbackRoute
   '/admin/locations': typeof AdminLocationsRoute
@@ -283,12 +319,16 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/catering'
+    | '/menu'
     | '/portal'
+    | '/privacy'
     | '/rider'
     | '/staff'
+    | '/terms'
     | '/account/orders'
     | '/admin/analytics'
     | '/admin/catering'
+    | '/admin/cms'
     | '/admin/customers'
     | '/admin/feedback'
     | '/admin/locations'
@@ -313,10 +353,14 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/catering'
+    | '/menu'
     | '/portal'
+    | '/privacy'
+    | '/terms'
     | '/account/orders'
     | '/admin/analytics'
     | '/admin/catering'
+    | '/admin/cms'
     | '/admin/customers'
     | '/admin/feedback'
     | '/admin/locations'
@@ -342,12 +386,16 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/catering'
+    | '/menu'
     | '/portal'
+    | '/privacy'
     | '/rider'
     | '/staff'
+    | '/terms'
     | '/account/orders'
     | '/admin/analytics'
     | '/admin/catering'
+    | '/admin/cms'
     | '/admin/customers'
     | '/admin/feedback'
     | '/admin/locations'
@@ -374,9 +422,12 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
   CateringRoute: typeof CateringRoute
+  MenuRoute: typeof MenuRoute
   PortalRoute: typeof PortalRoute
+  PrivacyRoute: typeof PrivacyRoute
   RiderRoute: typeof RiderRouteWithChildren
   StaffRoute: typeof StaffRouteWithChildren
+  TermsRoute: typeof TermsRoute
   BlogSlugRoute: typeof BlogSlugRoute
   BlogIndexRoute: typeof BlogIndexRoute
   AuthFacebookCallbackRoute: typeof AuthFacebookCallbackRoute
@@ -386,6 +437,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/staff': {
       id: '/staff'
       path: '/staff'
@@ -400,11 +458,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RiderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/portal': {
       id: '/portal'
       path: '/portal'
       fullPath: '/portal'
       preLoaderRoute: typeof PortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/menu': {
+      id: '/menu'
+      path: '/menu'
+      fullPath: '/menu'
+      preLoaderRoute: typeof MenuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/catering': {
@@ -540,6 +612,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCustomersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/cms': {
+      id: '/admin/cms'
+      path: '/cms'
+      fullPath: '/admin/cms'
+      preLoaderRoute: typeof AdminCmsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/catering': {
       id: '/admin/catering'
       path: '/catering'
@@ -618,6 +697,7 @@ const AccountRouteWithChildren =
 interface AdminRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
   AdminCateringRoute: typeof AdminCateringRoute
+  AdminCmsRoute: typeof AdminCmsRoute
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminFeedbackRoute: typeof AdminFeedbackRoute
   AdminLocationsRoute: typeof AdminLocationsRoute
@@ -632,6 +712,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
   AdminCateringRoute: AdminCateringRoute,
+  AdminCmsRoute: AdminCmsRoute,
   AdminCustomersRoute: AdminCustomersRoute,
   AdminFeedbackRoute: AdminFeedbackRoute,
   AdminLocationsRoute: AdminLocationsRoute,
@@ -674,9 +755,12 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
   CateringRoute: CateringRoute,
+  MenuRoute: MenuRoute,
   PortalRoute: PortalRoute,
+  PrivacyRoute: PrivacyRoute,
   RiderRoute: RiderRouteWithChildren,
   StaffRoute: StaffRouteWithChildren,
+  TermsRoute: TermsRoute,
   BlogSlugRoute: BlogSlugRoute,
   BlogIndexRoute: BlogIndexRoute,
   AuthFacebookCallbackRoute: AuthFacebookCallbackRoute,

@@ -1,10 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { loadEnvFile } from "../env.server";
+import { getSessionSecret } from "../security.server";
 
 function stateSecret() {
-  loadEnvFile();
-  const secret = process.env.SESSION_SECRET ?? "";
-  return (secret || "table-theory-dev-secret").padEnd(32, "x");
+  return getSessionSecret();
 }
 
 function signState(payload: string) {

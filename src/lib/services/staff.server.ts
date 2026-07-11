@@ -1,7 +1,10 @@
 import bcrypt from "bcryptjs";
 import type { RowDataPacket } from "mysql2";
 import { execute, queryOne, queryRows } from "../db.server";
+import { canManageStaffTarget } from "../auth.server";
+import { assertPasswordStrength } from "../security.server";
 import type { StaffRecord, StaffRole } from "../types";
+import { revokeApiTokensForSubject } from "./delivery.server";
 
 type StaffRow = RowDataPacket & {
   id: number;
@@ -49,6 +52,7 @@ export async function createStaffMember(input: {
   password: string;
   role?: StaffRole;
 }) {
+  assertPasswordStrength(input.password);
   const hash = await bcrypt.hash(input.password, 10);
   const result = await execute(
     `INSERT INTO staff_users (name, email, password_hash, role, active)
@@ -66,9 +70,16 @@ export async function createStaffMember(input: {
   return row ? mapStaff(row) : null;
 }
 
-export async function setStaffActive(id: number, active: boolean) {
+export async function setStaffActive(
+  id: number,
+  active: boolean,
+  actor?: { role: StaffRole; userId: number },
+) {
   const row = await queryOne<StaffRow>(`SELECT * FROM staff_users WHERE id = :id`, { id });
   if (!row) throw new Error("Staff member not found.");
+  if (actor && !canManageStaffTarget(actor.role, row.role)) {
+    throw new Error("You do not have permission to change this account.");
+  }
   if (row.role === "admin" && !active) {
     const admins = await queryOne<RowDataPacket & { cnt: number }>(
       `SELECT COUNT(*) AS cnt FROM staff_users WHERE role = 'admin' AND active = 1 AND id <> :id`,
@@ -82,19 +93,32 @@ export async function setStaffActive(id: number, active: boolean) {
     id,
     active: active ? 1 : 0,
   });
+  if (!active) {
+    await revokeApiTokensForSubject("staff", id).catch(() => undefined);
+  }
   const updated = await queryOne<StaffRow>(`SELECT * FROM staff_users WHERE id = :id`, { id });
   return updated ? mapStaff(updated) : null;
 }
 
-/** Admin resets another user's password (no current-password check). */
-export async function adminResetPassword(id: number, newPassword: string) {
-  if (newPassword.length < 6) throw new Error("Password must be at least 6 characters.");
+/** Admin/manager resets another user's password (no current-password check). */
+export async function adminResetPassword(
+  id: number,
+  newPassword: string,
+  actor: { role: StaffRole; userId: number },
+) {
+  assertPasswordStrength(newPassword);
+  const row = await queryOne<StaffRow>(`SELECT * FROM staff_users WHERE id = :id`, { id });
+  if (!row) throw new Error("Staff member not found.");
+  if (!canManageStaffTarget(actor.role, row.role)) {
+    throw new Error("You do not have permission to reset this account's password.");
+  }
   const hash = await bcrypt.hash(newPassword, 10);
   const result = await execute(
     `UPDATE staff_users SET password_hash = :hash WHERE id = :id`,
     { id, hash },
   );
   if (result.affectedRows === 0) throw new Error("Staff member not found.");
+  await revokeApiTokensForSubject("staff", id).catch(() => undefined);
   return { ok: true };
 }
 
@@ -122,7 +146,7 @@ export async function changeOwnPassword(
   currentPassword: string,
   newPassword: string,
 ) {
-  if (newPassword.length < 6) throw new Error("New password must be at least 6 characters.");
+  assertPasswordStrength(newPassword);
   const row = await queryOne<StaffRow>(`SELECT * FROM staff_users WHERE id = :id`, {
     id: userId,
   });
@@ -134,5 +158,6 @@ export async function changeOwnPassword(
     id: userId,
     hash,
   });
+  await revokeApiTokensForSubject("staff", userId).catch(() => undefined);
   return { ok: true };
 }

@@ -1,7 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PortalShell } from "@/components/portal/portal-shell";
-import { fetchAdminMeals, fetchSettings, saveMeal } from "@/lib/api/backend.functions";
+import {
+  MealImageCropDialog,
+  MEAL_IMAGE_GUIDE,
+} from "@/components/admin/meal-image-crop";
+import {
+  fetchAdminMeals,
+  fetchSettings,
+  saveMeal,
+  uploadMealImage,
+} from "@/lib/api/backend.functions";
+import { DEFAULT_TIMEZONE, todayInTimezone } from "@/lib/datetime";
 import type { AppSettings, MealRecord } from "@/lib/types";
 import { formatMoney } from "@/lib/types";
 import { toast } from "sonner";
@@ -10,10 +20,6 @@ import { Plus, Upload } from "lucide-react";
 export const Route = createFileRoute("/admin/meals")({
   component: AdminMeals,
 });
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function slugify(title: string, date: string) {
   const base = title
@@ -25,6 +31,7 @@ function slugify(title: string, date: string) {
 }
 
 function AdminMeals() {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [meals, setMeals] = useState<MealRecord[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [creating, setCreating] = useState(false);
@@ -35,15 +42,19 @@ function AdminMeals() {
   const [shortDescription, setShortDescription] = useState("");
   const [ingredients, setIngredients] = useState("");
   const [allergens, setAllergens] = useState("");
-  const [serviceDate, setServiceDate] = useState(todayISO());
+  const [serviceDate, setServiceDate] = useState(() => todayInTimezone(DEFAULT_TIMEZONE));
   const [slug, setSlug] = useState("");
   const [imageUrl, setImageUrl] = useState("/assets/plate-today.jpg");
   const [isPopular, setIsPopular] = useState(false);
   const [available, setAvailable] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
 
   const selected = !creating ? meals.find((m) => m.id === selectedId) ?? null : null;
+  const businessToday = todayInTimezone(settings?.timezone ?? DEFAULT_TIMEZONE);
 
   const load = async (preferId?: number) => {
     const [list, s] = await Promise.all([fetchAdminMeals(), fetchSettings()]);
@@ -79,7 +90,7 @@ function AdminMeals() {
     setShortDescription("");
     setIngredients("");
     setAllergens("");
-    setServiceDate(todayISO());
+    setServiceDate(todayInTimezone(settings?.timezone ?? DEFAULT_TIMEZONE));
     setSlug("");
     setImageUrl("/assets/plate-today.jpg");
     setIsPopular(false);
@@ -97,9 +108,49 @@ function AdminMeals() {
     }
   }, [title, serviceDate, creating, slugTouched]);
 
+  useEffect(() => {
+    return () => {
+      if (cropSrc?.startsWith("blob:")) URL.revokeObjectURL(cropSrc);
+    };
+  }, [cropSrc]);
+
+  const onPickFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose a JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      toast.error("Image is too large (max 12 MB before crop).");
+      return;
+    }
+    if (cropSrc?.startsWith("blob:")) URL.revokeObjectURL(cropSrc);
+    const url = URL.createObjectURL(file);
+    setCropSrc(url);
+    setCropOpen(true);
+  };
+
+  const onCropComplete = async (dataUrl: string) => {
+    setUploading(true);
+    try {
+      const { imageUrl: next } = await uploadMealImage({ data: { dataUrl } });
+      setImageUrl(next);
+      toast.success("Photo uploaded.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed.");
+      throw err;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!creating && !selected) return;
+    if (title.trim().length > 28) {
+      toast.error("Title must be 28 characters or fewer.");
+      return;
+    }
     setBusy(true);
     try {
       const saved = await saveMeal({
@@ -142,6 +193,8 @@ function AdminMeals() {
         <p className="text-sm text-muted-foreground max-w-[52ch]">
           Create and edit fixed daily plates. Prices use{" "}
           {settings ? `${settings.currencyCode} (${settings.currencySymbol})` : "store currency"}.
+          Today is <span className="text-foreground">{businessToday}</span>
+          {settings?.timezone ? ` (${settings.timezone})` : ""}.
         </p>
         <button
           type="button"
@@ -189,21 +242,54 @@ function AdminMeals() {
                   <img src={imageUrl} alt="" className="w-full h-full object-cover" />
                 ) : null}
               </div>
-              <label className="flex-1 flex flex-col items-center justify-center rounded-xl border border-dashed border-input px-6 py-8">
-                <Upload className="size-6 text-muted-foreground mb-2" />
-                <span className="text-sm font-medium">Image URL</span>
+              <div className="flex-1 space-y-3">
                 <input
-                  type="text"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  className="mt-3 w-full rounded-lg border border-input bg-background px-3 py-2 text-xs"
-                  placeholder="/assets/plate-today.jpg"
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    onPickFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
                 />
-              </label>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full flex flex-col items-center justify-center rounded-xl border border-dashed border-input px-6 py-8 hover:bg-accent/40 transition-colors disabled:opacity-60"
+                >
+                  <Upload className="size-6 text-muted-foreground mb-2" />
+                  <span className="text-sm font-medium">
+                    {uploading ? "Uploading…" : "Upload photo"}
+                  </span>
+                  <span className="mt-2 text-xs text-muted-foreground text-center max-w-[36ch]">
+                    {MEAL_IMAGE_GUIDE}
+                  </span>
+                </button>
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                    Or paste an image URL
+                  </summary>
+                  <input
+                    type="text"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    className="mt-2 w-full rounded-lg border border-input bg-background px-3 py-2 text-xs"
+                    placeholder="/uploads/meals/… or /assets/plate-today.jpg"
+                  />
+                </details>
+              </div>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
-              <Field label="Title" value={title} onChange={setTitle} required />
+              <Field
+                label="Title"
+                value={title}
+                onChange={setTitle}
+                required
+                maxLength={28}
+              />
               <Field
                 label={`Price (${settings?.currencyCode ?? "—"})`}
                 value={price}
@@ -266,7 +352,7 @@ function AdminMeals() {
             <div className="flex flex-wrap gap-3">
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || uploading}
                 className="px-6 py-3 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-60"
               >
                 {busy ? "Saving…" : creating ? "Create meal" : "Save changes"}
@@ -291,6 +377,19 @@ function AdminMeals() {
           </div>
         )}
       </div>
+
+      <MealImageCropDialog
+        open={cropOpen}
+        imageSrc={cropSrc}
+        onOpenChange={(open) => {
+          setCropOpen(open);
+          if (!open && cropSrc?.startsWith("blob:")) {
+            URL.revokeObjectURL(cropSrc);
+            setCropSrc(null);
+          }
+        }}
+        onComplete={onCropComplete}
+      />
     </PortalShell>
   );
 }
@@ -301,23 +400,39 @@ function Field({
   onChange,
   type = "text",
   required,
+  maxLength,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   required?: boolean;
+  maxLength?: number;
 }) {
   return (
     <div>
-      <label className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+          {label}
+        </label>
+        {maxLength != null ? (
+          <span
+            className={`text-[10px] tabular-nums ${
+              value.length >= maxLength ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
+            }`}
+          >
+            {value.length}/{maxLength}
+          </span>
+        ) : null}
+      </div>
       <input
         type={type}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) =>
+          onChange(maxLength != null ? e.target.value.slice(0, maxLength) : e.target.value)
+        }
         required={required}
+        maxLength={maxLength}
         className="mt-1.5 w-full rounded-xl border border-input bg-background px-4 py-3 text-sm"
       />
     </div>

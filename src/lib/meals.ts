@@ -8,6 +8,8 @@ export type Meal = {
   day: "today" | "tomorrow" | "later";
   dayLabel: string;
   dateLabel: string;
+  serviceDate?: string;
+  orderable?: boolean;
   title: string;
   shortDescription: string;
   longDescription: string;

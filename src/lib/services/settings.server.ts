@@ -1,4 +1,5 @@
 import type { RowDataPacket } from "mysql2";
+import { DEFAULT_TIMEZONE, isValidTimeZone, normalizeHHMM } from "../datetime";
 import { execute, queryRows } from "../db.server";
 import type { AppSettings } from "../types";
 
@@ -8,6 +9,8 @@ const DEFAULTS: AppSettings = {
   currencyCode: "UGX",
   currencySymbol: "USh",
   currencyDecimals: 0,
+  timezone: DEFAULT_TIMEZONE,
+  orderCutoffTime: "10:00",
   acceptingOrders: true,
   merchantCode: "MTN: *165*3# • Code 247813",
   kitchenPhone: "+256 700 000 000",
@@ -50,6 +53,7 @@ const DEFAULTS: AppSettings = {
   facebookAuthReady: false,
   instagramAuthReady: false,
   googleMapsBrowserKey: "",
+  instagramUrl: "https://www.instagram.com/",
 };
 
 export async function getSettingsMap(): Promise<Record<string, string>> {
@@ -68,6 +72,11 @@ export async function getAppSettings(): Promise<AppSettings> {
     currencyCode: map.currency_code ?? DEFAULTS.currencyCode,
     currencySymbol: map.currency_symbol ?? DEFAULTS.currencySymbol,
     currencyDecimals: Number(map.currency_decimals ?? DEFAULTS.currencyDecimals),
+    timezone: (() => {
+      const raw = (map.timezone ?? DEFAULTS.timezone).trim();
+      return isValidTimeZone(raw) ? raw : DEFAULTS.timezone;
+    })(),
+    orderCutoffTime: normalizeHHMM(map.order_cutoff_time ?? DEFAULTS.orderCutoffTime),
     acceptingOrders: flag(map, "accepting_orders", DEFAULTS.acceptingOrders),
     merchantCode: map.merchant_code ?? DEFAULTS.merchantCode,
     kitchenPhone: map.kitchen_phone ?? DEFAULTS.kitchenPhone,
@@ -118,6 +127,7 @@ export async function getAppSettings(): Promise<AppSettings> {
     facebookAuthReady: false,
     instagramAuthReady: false,
     googleMapsBrowserKey: map.google_maps_browser_key ?? "",
+    instagramUrl: map.instagram_url ?? DEFAULTS.instagramUrl,
   };
   const googleClientId = settings.googleClientId.trim();
   const facebookAppId = settings.facebookAppId.trim();
@@ -146,6 +156,8 @@ export type SettingsPatch = Partial<{
   currencyCode: string;
   currencySymbol: string;
   currencyDecimals: number;
+  timezone: string;
+  orderCutoffTime: string;
   acceptingOrders: boolean;
   merchantCode: string;
   kitchenPhone: string;
@@ -185,6 +197,7 @@ export type SettingsPatch = Partial<{
   /** Set only when updating; empty leaves existing secret unchanged */
   facebookAppSecret: string;
   googleMapsBrowserKey: string;
+  instagramUrl: string;
 }>;
 
 export async function updateAppSettings(patch: SettingsPatch) {
@@ -195,6 +208,14 @@ export async function updateAppSettings(patch: SettingsPatch) {
   if (patch.currencySymbol !== undefined) pairs.push(["currency_symbol", patch.currencySymbol]);
   if (patch.currencyDecimals !== undefined)
     pairs.push(["currency_decimals", String(patch.currencyDecimals)]);
+  if (patch.timezone !== undefined) {
+    const tz = patch.timezone.trim();
+    if (!isValidTimeZone(tz)) throw new Error("Invalid timezone.");
+    pairs.push(["timezone", tz]);
+  }
+  if (patch.orderCutoffTime !== undefined) {
+    pairs.push(["order_cutoff_time", normalizeHHMM(patch.orderCutoffTime)]);
+  }
   if (patch.acceptingOrders !== undefined)
     pairs.push(["accepting_orders", bool(patch.acceptingOrders)]);
   if (patch.merchantCode !== undefined) pairs.push(["merchant_code", patch.merchantCode]);
@@ -263,6 +284,7 @@ export async function updateAppSettings(patch: SettingsPatch) {
   }
   if (patch.googleMapsBrowserKey !== undefined)
     pairs.push(["google_maps_browser_key", patch.googleMapsBrowserKey.trim()]);
+  if (patch.instagramUrl !== undefined) pairs.push(["instagram_url", patch.instagramUrl.trim()]);
 
   for (const [k, v] of pairs) await setSetting(k, v);
   return getAppSettings();
