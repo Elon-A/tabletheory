@@ -587,6 +587,8 @@ export const saveSettings = createServerFn({ method: "POST" })
       facebookAppSecret: z.string().max(200).optional(),
       googleMapsBrowserKey: z.string().max(200).optional(),
       instagramUrl: z.string().max(300).optional(),
+      displayFont: z.string().min(1).max(64).optional(),
+      bodyFont: z.string().min(1).max(64).optional(),
     }),
   )
   .handler(async ({ data }) => {

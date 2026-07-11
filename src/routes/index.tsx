@@ -90,6 +90,8 @@ function Index() {
     instagramAuthReady: false,
     googleMapsBrowserKey: "",
     instagramUrl: "https://www.instagram.com/",
+    displayFont: "instrument-sans",
+    bodyFont: "inter",
   };
   const meals: Meal[] = useMemo(() => {
     if (data?.meals?.length) return data.meals.map((m) => toUiMeal(m, settings));

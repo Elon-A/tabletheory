@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { commonTimezones, formatNowInTimezone } from "@/lib/datetime";
+import { BODY_FONTS, DISPLAY_FONTS, googleFontsStylesheetUrl } from "@/lib/fonts";
 
 export const Route = createFileRoute("/admin/settings")({
   component: AdminSettings,
@@ -168,6 +169,8 @@ function AdminSettings() {
                   whatsappPhone: form.whatsappPhone,
                   siteName: form.siteName,
                   instagramUrl: form.instagramUrl,
+                  displayFont: form.displayFont,
+                  bodyFont: form.bodyFont,
                   requireCallForCodNew: form.requireCallForCodNew,
                   codMaxQuantity: form.codMaxQuantity,
                   googleMapsBrowserKey: form.googleMapsBrowserKey,
@@ -265,6 +268,74 @@ function AdminSettings() {
             <p className="text-[11px] text-muted-foreground -mt-2">
               Footer Connect links use Public WhatsApp and Instagram URL.
             </p>
+
+            <div className="pt-2 border-t border-hairline space-y-5">
+              <div>
+                <h3 className="text-sm font-medium">Storefront fonts</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Headline font for titles and brand; body font for UI and paragraphs. Preview uses
+                  live Google Fonts.
+                </p>
+              </div>
+              <FontPreviewLoader displayId={form.displayFont} bodyId={form.bodyFont} />
+              <div>
+                <p className={labelClass}>Headline / display</p>
+                <div className="mt-2 grid sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                  {DISPLAY_FONTS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setForm({ ...form, displayFont: f.id })}
+                      className={cn(
+                        "text-left rounded-xl px-3.5 py-3 ring-1 transition-colors",
+                        form.displayFont === f.id
+                          ? "ring-foreground bg-accent"
+                          : "ring-hairline hover:ring-foreground/20",
+                      )}
+                    >
+                      <span
+                        className="block text-lg leading-tight"
+                        style={{ fontFamily: `"${f.family}", sans-serif` }}
+                      >
+                        Table Theory
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground mt-1">
+                        {f.label} · {f.vibe}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className={labelClass}>Body / UI</p>
+                <div className="mt-2 grid sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {BODY_FONTS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setForm({ ...form, bodyFont: f.id })}
+                      className={cn(
+                        "text-left rounded-xl px-3.5 py-3 ring-1 transition-colors",
+                        form.bodyFont === f.id
+                          ? "ring-foreground bg-accent"
+                          : "ring-hairline hover:ring-foreground/20",
+                      )}
+                    >
+                      <span
+                        className="block text-sm leading-snug"
+                        style={{ fontFamily: `"${f.family}", sans-serif` }}
+                      >
+                        Reserve a plate for delivery tonight.
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground mt-1">
+                        {f.label} · {f.vibe}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <div className="grid sm:grid-cols-2 gap-3">
               <Toggle
                 label="Accepting orders"
@@ -889,6 +960,22 @@ function SecretField({
       </p>
     </div>
   );
+}
+
+function FontPreviewLoader({ displayId, bodyId }: { displayId: string; bodyId: string }) {
+  useEffect(() => {
+    const id = "tt-admin-font-preview";
+    const href = googleFontsStylesheetUrl(displayId, bodyId);
+    let link = document.getElementById(id) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = id;
+      link.rel = "stylesheet";
+      document.head.appendChild(link);
+    }
+    link.href = href;
+  }, [displayId, bodyId]);
+  return null;
 }
 
 function Field({

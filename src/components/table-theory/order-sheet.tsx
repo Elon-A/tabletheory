@@ -101,6 +101,8 @@ const defaultSettings: AppSettings = {
   instagramAuthReady: false,
   googleMapsBrowserKey: "",
   instagramUrl: "https://www.instagram.com/",
+  displayFont: "instrument-sans",
+  bodyFont: "inter",
 };
 
 export function OrderSheet({

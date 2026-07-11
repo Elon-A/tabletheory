@@ -1,5 +1,11 @@
 import type { RowDataPacket } from "mysql2";
 import { DEFAULT_TIMEZONE, isValidTimeZone, normalizeHHMM } from "../datetime";
+import {
+  DEFAULT_BODY_FONT,
+  DEFAULT_DISPLAY_FONT,
+  isValidBodyFont,
+  isValidDisplayFont,
+} from "../fonts";
 import { execute, queryRows } from "../db.server";
 import type { AppSettings } from "../types";
 
@@ -54,6 +60,8 @@ const DEFAULTS: AppSettings = {
   instagramAuthReady: false,
   googleMapsBrowserKey: "",
   instagramUrl: "https://www.instagram.com/",
+  displayFont: DEFAULT_DISPLAY_FONT,
+  bodyFont: DEFAULT_BODY_FONT,
 };
 
 export async function getSettingsMap(): Promise<Record<string, string>> {
@@ -128,6 +136,14 @@ export async function getAppSettings(): Promise<AppSettings> {
     instagramAuthReady: false,
     googleMapsBrowserKey: map.google_maps_browser_key ?? "",
     instagramUrl: map.instagram_url ?? DEFAULTS.instagramUrl,
+    displayFont: (() => {
+      const raw = (map.display_font ?? DEFAULTS.displayFont).trim();
+      return isValidDisplayFont(raw) ? raw : DEFAULTS.displayFont;
+    })(),
+    bodyFont: (() => {
+      const raw = (map.body_font ?? DEFAULTS.bodyFont).trim();
+      return isValidBodyFont(raw) ? raw : DEFAULTS.bodyFont;
+    })(),
   };
   const googleClientId = settings.googleClientId.trim();
   const facebookAppId = settings.facebookAppId.trim();
@@ -198,6 +214,8 @@ export type SettingsPatch = Partial<{
   facebookAppSecret: string;
   googleMapsBrowserKey: string;
   instagramUrl: string;
+  displayFont: string;
+  bodyFont: string;
 }>;
 
 export async function updateAppSettings(patch: SettingsPatch) {
@@ -285,6 +303,16 @@ export async function updateAppSettings(patch: SettingsPatch) {
   if (patch.googleMapsBrowserKey !== undefined)
     pairs.push(["google_maps_browser_key", patch.googleMapsBrowserKey.trim()]);
   if (patch.instagramUrl !== undefined) pairs.push(["instagram_url", patch.instagramUrl.trim()]);
+  if (patch.displayFont !== undefined) {
+    const id = patch.displayFont.trim();
+    if (!isValidDisplayFont(id)) throw new Error("Invalid display font.");
+    pairs.push(["display_font", id]);
+  }
+  if (patch.bodyFont !== undefined) {
+    const id = patch.bodyFont.trim();
+    if (!isValidBodyFont(id)) throw new Error("Invalid body font.");
+    pairs.push(["body_font", id]);
+  }
 
   for (const [k, v] of pairs) await setSetting(k, v);
   return getAppSettings();

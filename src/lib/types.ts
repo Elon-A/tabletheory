@@ -64,6 +64,10 @@ export type AppSettings = {
   googleMapsBrowserKey: string;
   /** Public Instagram profile URL for the footer */
   instagramUrl: string;
+  /** Google Font id for headlines / brand (`font-display`) */
+  displayFont: string;
+  /** Google Font id for body UI text (`font-sans`) */
+  bodyFont: string;
 };
 
 export type DeliveryLocationRecord = {

@@ -473,6 +473,18 @@ async function main() {
   );
   console.log("OK: order_cutoff_time default");
 
+  await conn.query(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+    ["display_font", "instrument-sans"],
+  );
+  await conn.query(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+    ["body_font", "inter"],
+  );
+  console.log("OK: brand font defaults");
+
   await conn.end();
   console.log("Migration complete.");
 }

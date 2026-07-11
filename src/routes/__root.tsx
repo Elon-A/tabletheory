@@ -11,6 +11,9 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { BrandFonts } from "@/components/table-theory/brand-fonts";
+import { googleFontsStylesheetUrl, DEFAULT_BODY_FONT, DEFAULT_DISPLAY_FONT } from "@/lib/fonts";
+import { fetchSettings } from "@/lib/api/backend.functions";
 
 function NotFoundComponent() {
   return (
@@ -73,14 +76,33 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  loader: async () => {
+    try {
+      const settings = await fetchSettings();
+      return {
+        displayFont: settings.displayFont || DEFAULT_DISPLAY_FONT,
+        bodyFont: settings.bodyFont || DEFAULT_BODY_FONT,
+      };
+    } catch {
+      return { displayFont: DEFAULT_DISPLAY_FONT, bodyFont: DEFAULT_BODY_FONT };
+    }
+  },
+  head: ({ loaderData }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Table Theory — One Plate, Served Daily" },
-      { name: "description", content: "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door." },
+      {
+        name: "description",
+        content:
+          "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+      },
       { property: "og:title", content: "Table Theory — One Plate, Served Daily" },
-      { property: "og:description", content: "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door." },
+      {
+        property: "og:description",
+        content:
+          "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -90,7 +112,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..600;1,400..600&family=Inter:wght@400;500;600&display=swap",
+        href: googleFontsStylesheetUrl(loaderData?.displayFont, loaderData?.bodyFont),
       },
     ],
   }),
@@ -116,9 +138,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const fonts = Route.useLoaderData();
 
   return (
     <QueryClientProvider client={queryClient}>
+      <BrandFonts displayFont={fonts.displayFont} bodyFont={fonts.bodyFont} />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>
