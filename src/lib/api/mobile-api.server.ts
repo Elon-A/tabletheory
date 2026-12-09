@@ -81,7 +81,12 @@ async function requireCustomerToken(request: Request) {
   if (!token) return null;
   const resolved = await resolveApiToken(token);
   if (!resolved || resolved.subjectType !== "customer") return null;
-  return { id: resolved.subjectId };
+  const row = await queryOne<RowDataPacket & { id: number; blocked: number }>(
+    `SELECT id, COALESCE(blocked, 0) AS blocked FROM customers WHERE id = :id LIMIT 1`,
+    { id: resolved.subjectId },
+  );
+  if (!row || Number(row.blocked) === 1) return null;
+  return { id: row.id };
 }
 
 /**
@@ -265,6 +270,76 @@ export async function handleMobileApi(request: Request): Promise<Response | null
     // GET /api/v1/health
     if (path === "/api/v1/health" && request.method === "GET") {
       return json({ ok: true, service: "table-theory", version: "1" }, 200, request);
+    }
+
+    // Pesapal IPN — GET or POST /api/v1/payments/pesapal/ipn
+    if (path === "/api/v1/payments/pesapal/ipn" && (request.method === "GET" || request.method === "POST")) {
+      assertRateLimit(`pesapal-ipn:${ip}`, 60, 60_000);
+      let orderTrackingId = url.searchParams.get("OrderTrackingId") || url.searchParams.get("orderTrackingId") || "";
+      let merchantReference =
+        url.searchParams.get("OrderMerchantReference") ||
+        url.searchParams.get("orderMerchantReference") ||
+        "";
+      let notificationType =
+        url.searchParams.get("OrderNotificationType") ||
+        url.searchParams.get("orderNotificationType") ||
+        "IPNCHANGE";
+
+      if (request.method === "POST") {
+        const body = await readBody(request);
+        orderTrackingId =
+          orderTrackingId ||
+          String(body.OrderTrackingId ?? body.orderTrackingId ?? "").trim();
+        merchantReference =
+          merchantReference ||
+          String(body.OrderMerchantReference ?? body.orderMerchantReference ?? "").trim();
+        notificationType =
+          String(body.OrderNotificationType ?? body.orderNotificationType ?? notificationType).trim() ||
+          "IPNCHANGE";
+      }
+
+      if (!orderTrackingId) {
+        return json(
+          {
+            orderNotificationType: notificationType,
+            orderTrackingId: "",
+            orderMerchantReference: merchantReference,
+            status: 500,
+          },
+          400,
+          request,
+        );
+      }
+
+      const { confirmPesapalCheckout } = await import("../services/orders.server");
+      try {
+        const result = await confirmPesapalCheckout({
+          orderTrackingId,
+          merchantReference: merchantReference || undefined,
+        });
+        return json(
+          {
+            orderNotificationType: notificationType,
+            orderTrackingId,
+            orderMerchantReference: result.orderNo,
+            status: 200,
+          },
+          200,
+          request,
+        );
+      } catch (err) {
+        console.error("Pesapal IPN failed", err);
+        return json(
+          {
+            orderNotificationType: notificationType,
+            orderTrackingId,
+            orderMerchantReference: merchantReference,
+            status: 500,
+          },
+          200,
+          request,
+        );
+      }
     }
 
     // GET single order for rider by id — only unassigned pool or own assignment

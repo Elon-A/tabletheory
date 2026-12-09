@@ -52,6 +52,7 @@ function AdminSettings() {
   const [notifPage, setNotifPage] = useState(0);
   const [testTo, setTestTo] = useState("");
   const [flwSecretInput, setFlwSecretInput] = useState("");
+  const [pesapalSecretInput, setPesapalSecretInput] = useState("");
   const [googleSecretInput, setGoogleSecretInput] = useState("");
   const [metaSecretInput, setMetaSecretInput] = useState("");
   const [whatsappTokenInput, setWhatsappTokenInput] = useState("");
@@ -466,57 +467,143 @@ function AdminSettings() {
         )}
 
         {tab === "payments" && isAdmin && (
-          <Panel
-            title="Flutterwave"
-            subtitle="Card and Uganda MoMo online checkout. Paste public + secret keys, then enable."
-            busy={busy}
-            onSave={() =>
-              void (async () => {
-                setBusy(true);
-                try {
-                  const next = await saveSettings({
-                    data: {
-                      flutterwaveEnabled: form.flutterwaveEnabled,
-                      flutterwavePublicKey: form.flutterwavePublicKey,
-                      ...(flwSecretInput.trim()
-                        ? { flutterwaveSecretKey: flwSecretInput.trim() }
-                        : {}),
-                    },
-                  });
-                  setForm(next);
-                  setFlwSecretInput("");
-                  toast.success("Payments saved.");
-                } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Save failed.");
-                } finally {
-                  setBusy(false);
+          <div className="space-y-4">
+            <Panel
+              title="Online payment provider"
+              subtitle="Choose which gateway customers use for card / MoMo checkout. Only one is active at a time."
+              busy={busy}
+              onSave={() =>
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    const provider = form.onlinePaymentProvider;
+                    const next = await saveSettings({
+                      data: {
+                        onlinePaymentProvider: provider,
+                        // Keep per-gateway enable flags aligned with the selector
+                        flutterwaveEnabled: provider === "flutterwave",
+                        pesapalEnabled: provider === "pesapal",
+                        flutterwavePublicKey: form.flutterwavePublicKey,
+                        ...(flwSecretInput.trim()
+                          ? { flutterwaveSecretKey: flwSecretInput.trim() }
+                          : {}),
+                        pesapalConsumerKey: form.pesapalConsumerKey,
+                        pesapalEnvironment: form.pesapalEnvironment,
+                        ...(pesapalSecretInput.trim()
+                          ? { pesapalConsumerSecret: pesapalSecretInput.trim() }
+                          : {}),
+                      },
+                    });
+                    setForm(next);
+                    setFlwSecretInput("");
+                    setPesapalSecretInput("");
+                    toast.success("Payments saved.");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Save failed.");
+                  } finally {
+                    setBusy(false);
+                  }
+                })()
+              }
+            >
+              <ReadyBanner
+                ready={form.onlinePaymentsReady}
+                readyLabel={`Online payments live via ${form.onlinePaymentProvider === "pesapal" ? "Pesapal" : "Flutterwave"}`}
+                missingLabel={
+                  form.onlinePaymentProvider === "none"
+                    ? "Select a provider and save credentials"
+                    : form.onlinePaymentProvider === "pesapal"
+                      ? "Needs: Pesapal consumer key + secret"
+                      : "Needs: Flutterwave secret key"
                 }
-              })()
-            }
-          >
-            <ReadyBanner
-              ready={form.flutterwaveEnabled && form.flutterwaveSecretConfigured}
-              readyLabel="Online payments live on checkout"
-              missingLabel="Needs: enable toggle + secret key saved"
-            />
-            <Toggle
-              label="Enable Flutterwave"
-              checked={form.flutterwaveEnabled}
-              onChange={(v) => setForm({ ...form, flutterwaveEnabled: v })}
-            />
-            <Field
-              label="Public key"
-              value={form.flutterwavePublicKey}
-              onChange={(v) => setForm({ ...form, flutterwavePublicKey: v })}
-              placeholder="FLWPUBK_…"
-            />
-            <SecretField
-              configured={form.flutterwaveSecretConfigured}
-              value={flwSecretInput}
-              onChange={setFlwSecretInput}
-              placeholder="FLWSECK_…"
-            />
-          </Panel>
+              />
+              <div>
+                <label className={labelClass}>Active provider</label>
+                <select
+                  value={form.onlinePaymentProvider}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      onlinePaymentProvider: e.target.value as AppSettings["onlinePaymentProvider"],
+                      flutterwaveEnabled: e.target.value === "flutterwave",
+                      pesapalEnabled: e.target.value === "pesapal",
+                    })
+                  }
+                  className={inputClass}
+                >
+                  <option value="none">Off — no online checkout</option>
+                  <option value="flutterwave">Flutterwave</option>
+                  <option value="pesapal">Pesapal</option>
+                </select>
+              </div>
+
+              {form.onlinePaymentProvider === "flutterwave" && (
+                <div className="space-y-3 pt-2 border-t border-hairline">
+                  <p className="text-[11px] text-muted-foreground">
+                    Card and Uganda MoMo via Flutterwave. Paste public + secret keys from your dashboard.
+                  </p>
+                  <Field
+                    label="Public key"
+                    value={form.flutterwavePublicKey}
+                    onChange={(v) => setForm({ ...form, flutterwavePublicKey: v })}
+                    placeholder="FLWPUBK_…"
+                  />
+                  <SecretField
+                    configured={form.flutterwaveSecretConfigured}
+                    value={flwSecretInput}
+                    onChange={setFlwSecretInput}
+                    placeholder="FLWSECK_…"
+                  />
+                </div>
+              )}
+
+              {form.onlinePaymentProvider === "pesapal" && (
+                <div className="space-y-3 pt-2 border-t border-hairline">
+                  <p className="text-[11px] text-muted-foreground">
+                    Card and MoMo via Pesapal API 3.0. Use sandbox keys for testing, live keys for production.
+                    IPN is registered automatically on the first checkout using your APP_ORIGIN.
+                  </p>
+                  <div>
+                    <label className={labelClass}>Environment</label>
+                    <select
+                      value={form.pesapalEnvironment}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          pesapalEnvironment: e.target.value as AppSettings["pesapalEnvironment"],
+                        })
+                      }
+                      className={inputClass}
+                    >
+                      <option value="sandbox">Sandbox (demo)</option>
+                      <option value="live">Live (production)</option>
+                    </select>
+                  </div>
+                  <Field
+                    label="Consumer key"
+                    value={form.pesapalConsumerKey}
+                    onChange={(v) => setForm({ ...form, pesapalConsumerKey: v })}
+                    placeholder="Pesapal consumer key"
+                  />
+                  <SecretField
+                    configured={form.pesapalSecretConfigured}
+                    value={pesapalSecretInput}
+                    onChange={setPesapalSecretInput}
+                    placeholder="Pesapal consumer secret"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    IPN URL:{" "}
+                    <span className="font-mono text-foreground/80">
+                      {typeof window !== "undefined"
+                        ? `${window.location.origin}/api/v1/payments/pesapal/ipn`
+                        : "/api/v1/payments/pesapal/ipn"}
+                    </span>
+                    {form.pesapalIpnConfigured ? " · registered" : " · registers on first payment"}
+                  </p>
+                </div>
+              )}
+            </Panel>
+          </div>
         )}
 
         {tab === "signin" && isAdmin && (
@@ -934,7 +1021,7 @@ function StatusStrip({ form, isAdmin }: { form: AppSettings; isAdmin: boolean })
   if (isAdmin) {
     chips.push(
       {
-        ok: form.flutterwaveEnabled && form.flutterwaveSecretConfigured,
+        ok: form.onlinePaymentsReady,
         label: "Pay",
       },
       { ok: form.googleAuthReady, label: "Google" },

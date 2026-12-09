@@ -1,3 +1,4 @@
+import { assertAllowedAppOrigin } from "../security.server";
 import { getSettingsMap } from "./settings.server";
 import { buildOAuthState, parseOAuthState } from "./oauth-state.server";
 import {
@@ -33,10 +34,11 @@ export async function buildGoogleAuthUrl(origin: string, returnTo = "/account") 
   if (!secrets.enabled) {
     throw new Error("Google sign-in is not enabled. Ask the kitchen team to configure it.");
   }
+  const safeOrigin = assertAllowedAppOrigin(origin, "Google sign-in");
   const state = buildOAuthState(returnTo);
   const params = new URLSearchParams({
     client_id: secrets.clientId,
-    redirect_uri: googleCallbackUrl(origin),
+    redirect_uri: googleCallbackUrl(safeOrigin),
     response_type: "code",
     scope: "openid email profile",
     access_type: "online",
@@ -56,6 +58,7 @@ export async function completeGoogleOAuth(input: {
 
   const secrets = await getGoogleOAuthSecrets();
   if (!secrets.enabled) throw new Error("Google sign-in is not enabled.");
+  const safeOrigin = assertAllowedAppOrigin(input.origin, "Google sign-in");
 
   const tokenRes = await fetch(GOOGLE_TOKEN, {
     method: "POST",
@@ -64,7 +67,7 @@ export async function completeGoogleOAuth(input: {
       code: input.code,
       client_id: secrets.clientId,
       client_secret: secrets.clientSecret,
-      redirect_uri: googleCallbackUrl(input.origin),
+      redirect_uri: googleCallbackUrl(safeOrigin),
       grant_type: "authorization_code",
     }),
   });

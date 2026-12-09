@@ -86,9 +86,16 @@ const defaultSettings: AppSettings = {
   whatsappTemplateTeam: "",
   emailTemplateSubject: "",
   emailTemplateBody: "",
+  onlinePaymentProvider: "none",
+  onlinePaymentsReady: false,
   flutterwaveEnabled: false,
   flutterwavePublicKey: "",
   flutterwaveSecretConfigured: false,
+  pesapalEnabled: false,
+  pesapalConsumerKey: "",
+  pesapalSecretConfigured: false,
+  pesapalEnvironment: "sandbox",
+  pesapalIpnConfigured: false,
   googleAuthEnabled: false,
   googleClientId: "",
   googleSecretConfigured: false,
@@ -104,6 +111,12 @@ const defaultSettings: AppSettings = {
   displayFont: "instrument-sans",
   bodyFont: "inter",
   faviconUrl: "",
+  storefrontLayout: "orbit",
+  themeBackground: "#F9F7F2",
+  themeForeground: "#2A2722",
+  themePrimary: "#2A2722",
+  themeSurface: "#F1EEE7",
+  themeAccent: "#E8E4DB",
 };
 
 export function OrderSheet({
@@ -169,7 +182,9 @@ export function OrderSheet({
   const codMax = Math.max(1, Math.min(20, settings.codMaxQuantity || 1));
   const maxQty = payment === "cod" ? codMax : 20;
   const total = (meal?.price ?? 0) * quantity;
-  const cardEnabled = Boolean(settings.flutterwaveEnabled);
+  const cardEnabled = Boolean(settings.onlinePaymentsReady);
+  const providerLabel =
+    settings.onlinePaymentProvider === "pesapal" ? "Pesapal" : "Flutterwave";
 
   const resetForm = () => {
     setConfirmed(null);
@@ -502,7 +517,7 @@ export function OrderSheet({
                       <PaymentRow
                         selected={payment === "card"}
                         onClick={() => selectPayment("card")}
-                        title="Card / MoMo (Flutterwave)"
+                        title={`Card / MoMo (${providerLabel})`}
                         hint="Prepay online"
                         className={cn(highlightPrepaid && payment !== "card" && "animate-cod-pulse")}
                       />
@@ -669,7 +684,7 @@ export function OrderSheet({
                   >
                     {busy
                       ? payment === "card"
-                        ? "Redirecting to Flutterwave…"
+                        ? `Redirecting to ${providerLabel}…`
                         : "Placing…"
                       : payment === "card"
                         ? "Pay online"
@@ -927,7 +942,7 @@ function DailyConfirmation({
       ) : payment === "card" ? (
         <div className="mt-6 rounded-2xl border border-hairline p-5">
           <p className="text-sm leading-relaxed text-foreground/80">
-            Online payment received via Flutterwave. We will confirm delivery shortly.
+            Online payment received. We will confirm delivery shortly.
           </p>
         </div>
       ) : (

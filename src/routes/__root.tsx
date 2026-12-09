@@ -12,7 +12,9 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { BrandFonts } from "@/components/table-theory/brand-fonts";
+import { BrandTheme } from "@/components/table-theory/brand-theme";
 import { googleFontsStylesheetUrl, DEFAULT_BODY_FONT, DEFAULT_DISPLAY_FONT } from "@/lib/fonts";
+import { DEFAULT_LAYOUT, DEFAULT_PALETTE } from "@/lib/theme";
 import { fetchSettings } from "@/lib/api/backend.functions";
 
 function NotFoundComponent() {
@@ -83,12 +85,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         displayFont: settings.displayFont || DEFAULT_DISPLAY_FONT,
         bodyFont: settings.bodyFont || DEFAULT_BODY_FONT,
         faviconUrl: settings.faviconUrl || "",
+        storefrontLayout: settings.storefrontLayout || DEFAULT_LAYOUT,
+        themeBackground: settings.themeBackground || DEFAULT_PALETTE.background,
+        themeForeground: settings.themeForeground || DEFAULT_PALETTE.foreground,
+        themePrimary: settings.themePrimary || DEFAULT_PALETTE.primary,
+        themeSurface: settings.themeSurface || DEFAULT_PALETTE.surface,
+        themeAccent: settings.themeAccent || DEFAULT_PALETTE.accent,
       };
     } catch {
       return {
         displayFont: DEFAULT_DISPLAY_FONT,
         bodyFont: DEFAULT_BODY_FONT,
         faviconUrl: "",
+        storefrontLayout: DEFAULT_LAYOUT,
+        themeBackground: DEFAULT_PALETTE.background,
+        themeForeground: DEFAULT_PALETTE.foreground,
+        themePrimary: DEFAULT_PALETTE.primary,
+        themeSurface: DEFAULT_PALETTE.surface,
+        themeAccent: DEFAULT_PALETTE.accent,
       };
     }
   },
@@ -153,11 +167,19 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const fonts = Route.useLoaderData();
+  const brand = Route.useLoaderData();
 
   return (
     <QueryClientProvider client={queryClient}>
-      <BrandFonts displayFont={fonts.displayFont} bodyFont={fonts.bodyFont} />
+      <BrandFonts displayFont={brand.displayFont} bodyFont={brand.bodyFont} />
+      <BrandTheme
+        storefrontLayout={brand.storefrontLayout}
+        themeBackground={brand.themeBackground}
+        themeForeground={brand.themeForeground}
+        themePrimary={brand.themePrimary}
+        themeSurface={brand.themeSurface}
+        themeAccent={brand.themeAccent}
+      />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>

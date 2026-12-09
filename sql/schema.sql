@@ -4,12 +4,19 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+-- Drop all app tables (core + anything migrations may have added)
+DROP TABLE IF EXISTS order_staff_notes;
+DROP TABLE IF EXISTS customer_call_logs;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS api_tokens;
+DROP TABLE IF EXISTS cms_content;
 DROP TABLE IF EXISTS feedback;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS catering_enquiries;
 DROP TABLE IF EXISTS promotions;
 DROP TABLE IF EXISTS meals;
+DROP TABLE IF EXISTS delivery_locations;
 DROP TABLE IF EXISTS customers;
 DROP TABLE IF EXISTS staff_users;
 DROP TABLE IF EXISTS settings;

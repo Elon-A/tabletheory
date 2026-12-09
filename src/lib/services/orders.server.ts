@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { RowDataPacket } from "mysql2";
 import { getCustomerAuthUser } from "../customer-auth.server";
 import { todayInTimezone, isTodayOrderCutoffPassed, formatCutoffLabel } from "../datetime";
@@ -8,6 +9,7 @@ import { incrementPromoUses, validatePromoForCheckout } from "./promos.server";
 import { notifyNewOrder } from "./notifications.server";
 import { getDeliveryLocation } from "./locations.server";
 import { createFlutterwaveCheckout, verifyFlutterwaveTransaction } from "./flutterwave.server";
+import { createPesapalCheckout, getPesapalTransactionStatus } from "./pesapal.server";
 import {
   attachOrderIdentityToCustomer,
   saveCustomerDeliveryPrefs,
@@ -129,13 +131,7 @@ async function findOrCreateCustomer(name: string, phone: string, email?: string 
     { phone: normalized },
   );
   if (existing) {
-    await execute(
-      `UPDATE customers SET
-         name = COALESCE(NULLIF(:name, ''), name),
-         email = COALESCE(:email, email)
-       WHERE id = :id`,
-      { id: existing.id, name, email: emailVal },
-    );
+    // Never overwrite name/email from guest checkout — that was an account-takeover vector
     return existing;
   }
   const result = await execute(
@@ -150,13 +146,13 @@ async function findOrCreateCustomer(name: string, phone: string, email?: string 
   } as CustomerFlags;
 }
 
-/** Short codes: TT-A3K9P — ~33M combos, easy to type for MoMo. */
+/** Short codes: TT-A3K9P — crypto-random, easy to type for MoMo. */
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 function randomCode(length: number) {
   let out = "";
   for (let i = 0; i < length; i++) {
-    out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]!;
+    out += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]!;
   }
   return out;
 }
@@ -606,11 +602,11 @@ export async function placeDailyOrder(input: {
   let payment = input.payment;
   if (customer.force_prepaid && payment === "cod") {
     throw new Error(
-      "This customer is locked to prepayment only. Please choose Mobile Money or Flutterwave.",
+      "This customer is locked to prepayment only. Please choose Mobile Money or pay online.",
     );
   }
 
-  if (payment === "card" && !settings.flutterwaveEnabled) {
+  if (payment === "card" && !settings.onlinePaymentsReady) {
     throw new Error("Online card / MoMo payments are not available right now.");
   }
 
@@ -680,23 +676,46 @@ export async function placeDailyOrder(input: {
   if (payment === "card") {
     const { assertAllowedCheckoutOrigin } = await import("../security.server");
     const origin = assertAllowedCheckoutOrigin(input.checkoutOrigin || "");
-    const session = await createFlutterwaveCheckout({
-      orderNo,
-      orderId: result.insertId,
-      total,
-      currencyCode: settings.currencyCode,
-      mealTitle: meal.title,
-      quantity,
-      customerName,
-      customerEmail: input.email,
-      customerPhone: phone,
-      redirectUrl: `${origin}/?paid=${encodeURIComponent(orderNo)}`,
-    });
-    await execute(`UPDATE orders SET stripe_session_id = :sid WHERE id = :id`, {
-      sid: session.txRef,
-      id: result.insertId,
-    });
-    checkoutUrl = session.url;
+    const provider = settings.onlinePaymentProvider;
+
+    if (provider === "pesapal") {
+      const session = await createPesapalCheckout({
+        orderNo,
+        orderId: result.insertId,
+        total,
+        currencyCode: settings.currencyCode,
+        mealTitle: meal.title,
+        quantity,
+        customerName,
+        customerEmail: input.email,
+        customerPhone: phone,
+        callbackUrl: `${origin}/?paid=${encodeURIComponent(orderNo)}&provider=pesapal`,
+        cancellationUrl: `${origin}/?cancelled=${encodeURIComponent(orderNo)}&provider=pesapal`,
+      });
+      await execute(`UPDATE orders SET stripe_session_id = :sid WHERE id = :id`, {
+        sid: session.trackingId,
+        id: result.insertId,
+      });
+      checkoutUrl = session.url;
+    } else {
+      const session = await createFlutterwaveCheckout({
+        orderNo,
+        orderId: result.insertId,
+        total,
+        currencyCode: settings.currencyCode,
+        mealTitle: meal.title,
+        quantity,
+        customerName,
+        customerEmail: input.email,
+        customerPhone: phone,
+        redirectUrl: `${origin}/?paid=${encodeURIComponent(orderNo)}`,
+      });
+      await execute(`UPDATE orders SET stripe_session_id = :sid WHERE id = :id`, {
+        sid: session.txRef,
+        id: result.insertId,
+      });
+      checkoutUrl = session.url;
+    }
   }
 
   void notifyNewOrder({
@@ -765,8 +784,11 @@ export async function confirmFlutterwaveCheckout(input: {
     throw new Error("Payment is not complete yet.");
   }
 
-  const orderNo = verified.tx_ref || input.txRef || null;
+  const orderNo = String(verified.tx_ref ?? "").trim();
   if (!orderNo) throw new Error("Could not match this Flutterwave payment to an order.");
+  if (input.txRef && input.txRef.trim() && input.txRef.trim() !== orderNo) {
+    throw new Error("Payment reference does not match this order.");
+  }
 
   const row = await queryOne<OrderRow>(`SELECT * FROM orders WHERE order_no = :orderNo`, {
     orderNo,
@@ -774,7 +796,7 @@ export async function confirmFlutterwaveCheckout(input: {
   if (!row) throw new Error("Order not found for this payment.");
 
   if (row.payment_method !== "card") {
-    throw new Error("This order is not an online (Flutterwave) payment.");
+    throw new Error("This order is not an online payment.");
   }
   if (row.payment_received) {
     return { orderNo: row.order_no, paid: true };
@@ -793,8 +815,7 @@ export async function confirmFlutterwaveCheckout(input: {
     throw new Error("Paid currency does not match the order.");
   }
 
-  // Prefer matching the stored Flutterwave tx_ref when present
-  if (row.stripe_session_id && verified.tx_ref && row.stripe_session_id !== verified.tx_ref) {
+  if (row.stripe_session_id && row.stripe_session_id !== orderNo) {
     throw new Error("Payment reference does not match this order.");
   }
 
@@ -808,6 +829,72 @@ export async function confirmFlutterwaveCheckout(input: {
   );
 
   return { orderNo: row.order_no, paid: true };
+}
+
+export async function confirmPesapalCheckout(input: {
+  orderTrackingId: string;
+  merchantReference?: string;
+}) {
+  const verified = await getPesapalTransactionStatus(input.orderTrackingId);
+  const status = (verified.payment_status_description || "").toUpperCase();
+  const completed = status === "COMPLETED" || verified.status_code === 1;
+  if (!completed) {
+    throw new Error(
+      status === "FAILED" || verified.status_code === 2
+        ? "Payment failed."
+        : "Payment is not complete yet.",
+    );
+  }
+
+  const orderNo = String(verified.merchant_reference ?? "").trim();
+  if (!orderNo) throw new Error("Could not match this Pesapal payment to an order.");
+  if (
+    input.merchantReference &&
+    input.merchantReference.trim() &&
+    input.merchantReference.trim() !== orderNo
+  ) {
+    throw new Error("Payment reference does not match this order.");
+  }
+
+  const row = await queryOne<OrderRow>(`SELECT * FROM orders WHERE order_no = :orderNo`, {
+    orderNo,
+  });
+  if (!row) throw new Error("Order not found for this payment.");
+
+  if (row.payment_method !== "card") {
+    throw new Error("This order is not an online payment.");
+  }
+  if (row.payment_received) {
+    return { orderNo: row.order_no, paid: true, orderTrackingId: input.orderTrackingId };
+  }
+
+  const paidAmount = Number(verified.amount);
+  const expected = Number(row.total);
+  if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - expected) > 0.01) {
+    throw new Error("Paid amount does not match the order total.");
+  }
+
+  const paidCurrency = String(verified.currency ?? "")
+    .trim()
+    .toUpperCase();
+  if (paidCurrency && paidCurrency !== String(row.currency_code).toUpperCase()) {
+    throw new Error("Paid currency does not match the order.");
+  }
+
+  if (row.stripe_session_id && row.stripe_session_id !== input.orderTrackingId) {
+    throw new Error("Payment reference does not match this order.");
+  }
+
+  await execute(
+    `UPDATE orders SET
+       payment_received = 1,
+       payment_received_at = NOW(),
+       stripe_session_id = COALESCE(stripe_session_id, :sid)
+     WHERE id = :id`,
+    { id: row.id, sid: input.orderTrackingId },
+  );
+
+  return { orderNo: row.order_no, paid: true, orderTrackingId: input.orderTrackingId };
 }
 
 export async function placeCateringEnquiry(input: {

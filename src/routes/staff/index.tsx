@@ -604,7 +604,7 @@ function OrderDetail({
             }`}
           >
             <p className="text-sm font-medium">
-              {o.payment === "card" ? "Flutterwave" : "Mobile Money"} —{" "}
+              {o.payment === "card" ? "Online" : "Mobile Money"} —{" "}
               {o.paymentReceived ? "Confirmed" : "Not confirmed yet"}
             </p>
           </div>

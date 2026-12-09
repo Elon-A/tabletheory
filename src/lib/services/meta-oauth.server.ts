@@ -1,3 +1,4 @@
+import { assertAllowedAppOrigin } from "../security.server";
 import { getSettingsMap } from "./settings.server";
 import { buildOAuthState, parseOAuthState } from "./oauth-state.server";
 import {
@@ -48,10 +49,11 @@ export async function buildFacebookAuthUrl(origin: string, returnTo = "/account"
   if (!secrets.facebookEnabled) {
     throw new Error("Facebook sign-in is not enabled. Ask the kitchen team to configure it.");
   }
+  const safeOrigin = assertAllowedAppOrigin(origin, "Facebook sign-in");
   const state = buildOAuthState(returnTo);
   const params = new URLSearchParams({
     client_id: secrets.appId,
-    redirect_uri: facebookCallbackUrl(origin),
+    redirect_uri: facebookCallbackUrl(safeOrigin),
     state,
     response_type: "code",
     scope: "email,public_profile",
@@ -64,10 +66,11 @@ export async function buildInstagramAuthUrl(origin: string, returnTo = "/account
   if (!secrets.instagramEnabled) {
     throw new Error("Instagram sign-in is not enabled. Ask the kitchen team to configure it.");
   }
+  const safeOrigin = assertAllowedAppOrigin(origin, "Instagram sign-in");
   const state = buildOAuthState(returnTo);
   const params = new URLSearchParams({
     client_id: secrets.appId,
-    redirect_uri: instagramCallbackUrl(origin),
+    redirect_uri: instagramCallbackUrl(safeOrigin),
     state,
     response_type: "code",
     scope: "instagram_business_basic",
@@ -85,11 +88,12 @@ export async function completeFacebookOAuth(input: {
 
   const secrets = await getMetaOAuthSecrets();
   if (!secrets.facebookEnabled) throw new Error("Facebook sign-in is not enabled.");
+  const safeOrigin = assertAllowedAppOrigin(input.origin, "Facebook sign-in");
 
   const tokenUrl = new URL(FB_TOKEN);
   tokenUrl.searchParams.set("client_id", secrets.appId);
   tokenUrl.searchParams.set("client_secret", secrets.appSecret);
-  tokenUrl.searchParams.set("redirect_uri", facebookCallbackUrl(input.origin));
+  tokenUrl.searchParams.set("redirect_uri", facebookCallbackUrl(safeOrigin));
   tokenUrl.searchParams.set("code", input.code);
 
   const tokenRes = await fetch(tokenUrl.toString());
@@ -139,6 +143,7 @@ export async function completeInstagramOAuth(input: {
 
   const secrets = await getMetaOAuthSecrets();
   if (!secrets.instagramEnabled) throw new Error("Instagram sign-in is not enabled.");
+  const safeOrigin = assertAllowedAppOrigin(input.origin, "Instagram sign-in");
 
   const tokenRes = await fetch(IG_TOKEN, {
     method: "POST",
@@ -147,7 +152,7 @@ export async function completeInstagramOAuth(input: {
       client_id: secrets.appId,
       client_secret: secrets.appSecret,
       grant_type: "authorization_code",
-      redirect_uri: instagramCallbackUrl(input.origin),
+      redirect_uri: instagramCallbackUrl(safeOrigin),
       code: input.code,
     }),
   });

@@ -33,7 +33,7 @@ const TERMS_BODY_HTML = `<h2>Orders &amp; availability</h2>
 <p>We may update these terms; the version on this page applies to new orders.</p>`;
 
 const PRIVACY_BODY_HTML = `<h2>What we collect</h2>
-<p>Name, phone number, email (if provided), delivery address details, order history, and payment method metadata (not full card numbers when using Flutterwave). If you sign in with Google or Meta, we receive the profile details those providers share with us.</p>
+<p>Name, phone number, email (if provided), delivery address details, order history, and payment method metadata (not full card numbers when using online gateways such as Flutterwave or Pesapal). If you sign in with Google or Meta, we receive the profile details those providers share with us.</p>
 
 <h2>How we use it</h2>
 <p>To fulfil and confirm orders, contact you about delivery, improve the service, prevent fraud, and send order-related messages (WhatsApp/email when enabled).</p>
@@ -398,6 +398,7 @@ export const CMS_FIELDS: CmsField[] = [
 export const CMS_GROUPS = [
   { id: "home", label: "Home" },
   { id: "terms", label: "Terms" },
+  { id: "theme", label: "Theme" },
   { id: "privacy", label: "Privacy" },
   { id: "catering", label: "Catering" },
   { id: "menu", label: "Weekly menu" },

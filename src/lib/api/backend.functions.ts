@@ -70,6 +70,7 @@ import {
   updateCateringStatus,
   updateOrderStatus,
   confirmFlutterwaveCheckout,
+  confirmPesapalCheckout,
   listCateringEnquiries,
 } from "../services/orders.server";
 import {
@@ -102,6 +103,7 @@ import { getAppSettings, updateAppSettings } from "../services/settings.server";
 import {
   assertRateLimit,
   clientKeyFromHeaders,
+  clientKeyFromServer,
   toAdminSettings,
   toPublicSettings,
 } from "../security.server";
@@ -253,13 +255,21 @@ export const createOrder = createServerFn({ method: "POST" })
       checkoutOrigin: z.string().max(300).optional(),
     }),
   )
-  .handler(async ({ data }) =>
-    placeDailyOrder({
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("order");
+    assertRateLimit(`create-order:${ip}`, 20, 15 * 60_000, "Too many orders. Please wait a moment.");
+    assertRateLimit(
+      `create-order-phone:${data.phone.replace(/\s+/g, "")}`,
+      8,
+      60 * 60_000,
+      "Too many orders from this phone. Please try later.",
+    );
+    return placeDailyOrder({
       ...data,
       email: data.email?.trim() || undefined,
       notes: data.notes?.trim() || undefined,
-    }),
-  );
+    });
+  });
 
 export const createCatering = createServerFn({ method: "POST" })
   .inputValidator(
@@ -274,17 +284,23 @@ export const createCatering = createServerFn({ method: "POST" })
       notes: z.string().max(500).optional(),
     }),
   )
-  .handler(async ({ data }) =>
-    placeCateringEnquiry({
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("catering");
+    assertRateLimit(`create-catering:${ip}`, 10, 60 * 60_000, "Too many catering enquiries.");
+    return placeCateringEnquiry({
       ...data,
       email: data.email?.trim() || undefined,
       eventLocation: data.eventLocation?.trim() || undefined,
-    }),
-  );
+    });
+  });
 
 export const previewPromo = createServerFn({ method: "POST" })
   .inputValidator(z.object({ code: z.string().min(1).max(40), subtotal: z.number().nonnegative() }))
-  .handler(async ({ data }) => validatePromoForCheckout(data.code, data.subtotal));
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("promo");
+    assertRateLimit(`preview-promo:${ip}`, 40, 15 * 60_000);
+    return validatePromoForCheckout(data.code, data.subtotal);
+  });
 
 export const submitFeedback = createServerFn({ method: "POST" })
   .inputValidator(
@@ -297,6 +313,8 @@ export const submitFeedback = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("feedback");
+    assertRateLimit(`submit-feedback:${ip}`, 15, 60 * 60_000, "Too many feedback submissions.");
     await createFeedback(data);
     return { ok: true };
   });
@@ -311,7 +329,9 @@ export const loginStaff = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    assertRateLimit(`staff-login:${data.email.toLowerCase()}`, 10, 15 * 60_000);
+    const ip = await clientKeyFromServer("staff-login");
+    assertRateLimit(`staff-login:${ip}`, 30, 15 * 60_000);
+    assertRateLimit(`staff-login:${ip}:${data.email.toLowerCase()}`, 10, 15 * 60_000);
     const user = await authenticateStaff(data.email, data.password);
     if (!user) throw new Error("Invalid email or password.");
     await createAuthSession({
@@ -374,6 +394,8 @@ export const registerCustomer = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("customer-register");
+    assertRateLimit(`customer-register:${ip}`, 20, 60 * 60_000);
     assertRateLimit(`customer-register:${data.phone}`, 8, 60 * 60_000);
     const user = await registerCustomerAccount({
       name: data.name,
@@ -395,7 +417,9 @@ export const loginCustomer = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    assertRateLimit(`customer-login:${data.identifier.toLowerCase()}`, 10, 15 * 60_000);
+    const ip = await clientKeyFromServer("customer-login");
+    assertRateLimit(`customer-login:${ip}`, 40, 15 * 60_000);
+    assertRateLimit(`customer-login:${ip}:${data.identifier.toLowerCase()}`, 10, 15 * 60_000);
     const user = await authenticateCustomer(data.identifier, data.password);
     if (!user) throw new Error("Invalid phone/email or password.");
     await createCustomerSession(user);
@@ -575,9 +599,14 @@ export const saveSettings = createServerFn({ method: "POST" })
       whatsappTemplateTeam: z.string().max(2000).optional(),
       emailTemplateSubject: z.string().max(255).optional(),
       emailTemplateBody: z.string().max(4000).optional(),
+      onlinePaymentProvider: z.enum(["none", "flutterwave", "pesapal"]).optional(),
       flutterwaveEnabled: z.boolean().optional(),
       flutterwavePublicKey: z.string().max(200).optional(),
       flutterwaveSecretKey: z.string().max(200).optional(),
+      pesapalEnabled: z.boolean().optional(),
+      pesapalConsumerKey: z.string().max(200).optional(),
+      pesapalConsumerSecret: z.string().max(200).optional(),
+      pesapalEnvironment: z.enum(["sandbox", "live"]).optional(),
       googleAuthEnabled: z.boolean().optional(),
       googleClientId: z.string().max(200).optional(),
       googleClientSecret: z.string().max(200).optional(),
@@ -590,6 +619,12 @@ export const saveSettings = createServerFn({ method: "POST" })
       faviconUrl: z.string().max(500).optional(),
       displayFont: z.string().min(1).max(64).optional(),
       bodyFont: z.string().min(1).max(64).optional(),
+      storefrontLayout: z.enum(["orbit", "ledger", "stage"]).optional(),
+      themeBackground: z.string().max(16).optional(),
+      themeForeground: z.string().max(16).optional(),
+      themePrimary: z.string().max(16).optional(),
+      themeSurface: z.string().max(16).optional(),
+      themeAccent: z.string().max(16).optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -615,9 +650,14 @@ export const saveSettings = createServerFn({ method: "POST" })
       "emailTemplateBody",
     ] as const;
     const flwKeys = [
+      "onlinePaymentProvider",
       "flutterwaveEnabled",
       "flutterwavePublicKey",
       "flutterwaveSecretKey",
+      "pesapalEnabled",
+      "pesapalConsumerKey",
+      "pesapalConsumerSecret",
+      "pesapalEnvironment",
     ] as const;
     const socialKeys = [
       "googleAuthEnabled",
@@ -629,12 +669,26 @@ export const saveSettings = createServerFn({ method: "POST" })
       "facebookAppSecret",
       "googleMapsBrowserKey",
     ] as const;
+    const themeKeys = [
+      "storefrontLayout",
+      "themeBackground",
+      "themeForeground",
+      "themePrimary",
+      "themeSurface",
+      "themeAccent",
+      "displayFont",
+      "bodyFont",
+      "faviconUrl",
+    ] as const;
     const touchesNotify = notifyKeys.some((k) => data[k] !== undefined);
     const touchesFlw = flwKeys.some((k) => data[k] !== undefined);
     const touchesSocial = socialKeys.some((k) => data[k] !== undefined);
-    if (touchesNotify || touchesFlw || touchesSocial) {
+    const touchesTheme = themeKeys.some((k) => data[k] !== undefined);
+    if (touchesNotify || touchesFlw || touchesSocial || touchesTheme) {
       if (user.role !== "admin") {
-        throw new Error("Only admins can configure payment, social sign-in, and notification automation.");
+        throw new Error(
+          "Only admins can configure payment, social sign-in, theme, and notification automation.",
+        );
       }
     } else if (user.role !== "admin" && user.role !== "manager") {
       throw new Error("Manager or admin access required.");
@@ -1155,8 +1209,24 @@ export const confirmFlutterwavePayment = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("flw-confirm");
+    assertRateLimit(`flw-confirm:${ip}`, 40, 15 * 60_000);
     assertRateLimit(`flw-confirm:${data.transactionId}`, 20, 15 * 60_000);
     return confirmFlutterwaveCheckout(data);
+  });
+
+export const confirmPesapalPayment = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      orderTrackingId: z.string().min(1).max(80),
+      merchantReference: z.string().max(64).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("pesapal-confirm");
+    assertRateLimit(`pesapal-confirm:${ip}`, 40, 15 * 60_000);
+    assertRateLimit(`pesapal-confirm:${data.orderTrackingId}`, 20, 15 * 60_000);
+    return confirmPesapalCheckout(data);
   });
 
 export const fetchLocations = createServerFn({ method: "GET" })

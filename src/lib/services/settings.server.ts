@@ -7,7 +7,14 @@ import {
   isValidDisplayFont,
 } from "../fonts";
 import { execute, queryRows } from "../db.server";
-import type { AppSettings } from "../types";
+import {
+  DEFAULT_LAYOUT,
+  DEFAULT_PALETTE,
+  isHexColor,
+  normalizeHex,
+  normalizeStorefrontLayout,
+} from "../theme";
+import type { AppSettings, OnlinePaymentProvider, PesapalEnvironment } from "../types";
 
 type SettingRow = RowDataPacket & { setting_key: string; setting_value: string };
 
@@ -45,9 +52,16 @@ const DEFAULTS: AppSettings = {
   emailTemplateSubject: "New Table Theory order {{orderNo}}",
   emailTemplateBody:
     "New order {{orderNo}}\nCustomer: {{name}}\nPhone: {{phone}}\nPayment: {{payment}}\nTotal: {{total}}\nMeal: {{meal}}\nAddress: {{address}}",
+  onlinePaymentProvider: "none",
+  onlinePaymentsReady: false,
   flutterwaveEnabled: false,
   flutterwavePublicKey: "",
   flutterwaveSecretConfigured: false,
+  pesapalEnabled: false,
+  pesapalConsumerKey: "",
+  pesapalSecretConfigured: false,
+  pesapalEnvironment: "sandbox",
+  pesapalIpnConfigured: false,
   googleAuthEnabled: false,
   googleClientId: "",
   googleSecretConfigured: false,
@@ -63,6 +77,12 @@ const DEFAULTS: AppSettings = {
   faviconUrl: "",
   displayFont: DEFAULT_DISPLAY_FONT,
   bodyFont: DEFAULT_BODY_FONT,
+  storefrontLayout: DEFAULT_LAYOUT,
+  themeBackground: DEFAULT_PALETTE.background,
+  themeForeground: DEFAULT_PALETTE.foreground,
+  themePrimary: DEFAULT_PALETTE.primary,
+  themeSurface: DEFAULT_PALETTE.surface,
+  themeAccent: DEFAULT_PALETTE.accent,
 };
 
 export async function getSettingsMap(): Promise<Record<string, string>> {
@@ -125,6 +145,14 @@ export async function getAppSettings(): Promise<AppSettings> {
     flutterwaveSecretConfigured: Boolean(
       (map.flutterwave_secret_key ?? map.stripe_secret_key ?? "").trim(),
     ),
+    pesapalEnabled: flag(map, "pesapal_enabled", DEFAULTS.pesapalEnabled),
+    pesapalConsumerKey: (map.pesapal_consumer_key ?? "").trim(),
+    pesapalSecretConfigured: Boolean((map.pesapal_consumer_secret ?? "").trim()),
+    pesapalEnvironment:
+      map.pesapal_environment === "live" ? "live" : ("sandbox" as PesapalEnvironment),
+    pesapalIpnConfigured: Boolean((map.pesapal_ipn_id ?? "").trim()),
+    onlinePaymentProvider: "none",
+    onlinePaymentsReady: false,
     googleAuthEnabled: flag(map, "google_auth_enabled", DEFAULTS.googleAuthEnabled),
     googleClientId: map.google_client_id ?? "",
     googleSecretConfigured: Boolean((map.google_client_secret ?? "").trim()),
@@ -146,6 +174,12 @@ export async function getAppSettings(): Promise<AppSettings> {
       const raw = (map.body_font ?? DEFAULTS.bodyFont).trim();
       return isValidBodyFont(raw) ? raw : DEFAULTS.bodyFont;
     })(),
+    storefrontLayout: normalizeStorefrontLayout(map.storefront_layout),
+    themeBackground: normalizeHex(map.theme_background ?? "", DEFAULTS.themeBackground),
+    themeForeground: normalizeHex(map.theme_foreground ?? "", DEFAULTS.themeForeground),
+    themePrimary: normalizeHex(map.theme_primary ?? "", DEFAULTS.themePrimary),
+    themeSurface: normalizeHex(map.theme_surface ?? "", DEFAULTS.themeSurface),
+    themeAccent: normalizeHex(map.theme_accent ?? "", DEFAULTS.themeAccent),
   };
   const googleClientId = settings.googleClientId.trim();
   const facebookAppId = settings.facebookAppId.trim();
@@ -159,6 +193,24 @@ export async function getAppSettings(): Promise<AppSettings> {
     settings.instagramAuthEnabled &&
     settings.facebookSecretConfigured &&
     Boolean(facebookAppId);
+
+  const rawProvider = (map.online_payment_provider ?? "").trim().toLowerCase();
+  let provider: OnlinePaymentProvider =
+    rawProvider === "flutterwave" || rawProvider === "pesapal" || rawProvider === "none"
+      ? (rawProvider as OnlinePaymentProvider)
+      : "none";
+  // Legacy: Flutterwave was on before the provider selector existed
+  if (!rawProvider && settings.flutterwaveEnabled) provider = "flutterwave";
+  settings.onlinePaymentProvider = provider;
+
+  const flwReady = settings.flutterwaveEnabled && settings.flutterwaveSecretConfigured;
+  const pesapalReady =
+    settings.pesapalEnabled &&
+    settings.pesapalSecretConfigured &&
+    Boolean(settings.pesapalConsumerKey);
+  settings.onlinePaymentsReady =
+    (provider === "flutterwave" && flwReady) || (provider === "pesapal" && pesapalReady);
+
   return settings;
 }
 
@@ -201,10 +253,16 @@ export type SettingsPatch = Partial<{
   whatsappTemplateTeam: string;
   emailTemplateSubject: string;
   emailTemplateBody: string;
+  onlinePaymentProvider: OnlinePaymentProvider;
   flutterwaveEnabled: boolean;
   flutterwavePublicKey: string;
   /** Set only when updating; empty string leaves existing secret unchanged */
   flutterwaveSecretKey: string;
+  pesapalEnabled: boolean;
+  pesapalConsumerKey: string;
+  /** Set only when updating; empty leaves existing secret unchanged */
+  pesapalConsumerSecret: string;
+  pesapalEnvironment: PesapalEnvironment;
   googleAuthEnabled: boolean;
   googleClientId: string;
   /** Set only when updating; empty leaves existing secret unchanged */
@@ -219,6 +277,12 @@ export type SettingsPatch = Partial<{
   faviconUrl: string;
   displayFont: string;
   bodyFont: string;
+  storefrontLayout: AppSettings["storefrontLayout"];
+  themeBackground: string;
+  themeForeground: string;
+  themePrimary: string;
+  themeSurface: string;
+  themeAccent: string;
 }>;
 
 export async function updateAppSettings(patch: SettingsPatch) {
@@ -260,13 +324,25 @@ export async function updateAppSettings(patch: SettingsPatch) {
   if (patch.notifyTeamEmail !== undefined)
     pairs.push(["notify_team_email", bool(patch.notifyTeamEmail)]);
   if (patch.whatsappMode !== undefined) pairs.push(["whatsapp_mode", patch.whatsappMode]);
-  if (patch.whatsappWebhookUrl !== undefined)
-    pairs.push(["whatsapp_webhook_url", patch.whatsappWebhookUrl]);
+  if (patch.whatsappWebhookUrl !== undefined) {
+    const url = patch.whatsappWebhookUrl.trim();
+    if (url) {
+      const { assertSafeWebhookUrl } = await import("../security.server");
+      assertSafeWebhookUrl(url, "WhatsApp webhook");
+    }
+    pairs.push(["whatsapp_webhook_url", url]);
+  }
   if (patch.whatsappApiToken !== undefined)
     pairs.push(["whatsapp_api_token", patch.whatsappApiToken]);
   if (patch.emailMode !== undefined) pairs.push(["email_mode", patch.emailMode]);
-  if (patch.emailWebhookUrl !== undefined)
-    pairs.push(["email_webhook_url", patch.emailWebhookUrl]);
+  if (patch.emailWebhookUrl !== undefined) {
+    const url = patch.emailWebhookUrl.trim();
+    if (url) {
+      const { assertSafeWebhookUrl } = await import("../security.server");
+      assertSafeWebhookUrl(url, "Email webhook");
+    }
+    pairs.push(["email_webhook_url", url]);
+  }
   if (patch.emailFrom !== undefined) pairs.push(["email_from", patch.emailFrom]);
   if (patch.teamNotifyEmail !== undefined)
     pairs.push(["team_notify_email", patch.teamNotifyEmail]);
@@ -280,12 +356,37 @@ export async function updateAppSettings(patch: SettingsPatch) {
     pairs.push(["email_template_subject", patch.emailTemplateSubject]);
   if (patch.emailTemplateBody !== undefined)
     pairs.push(["email_template_body", patch.emailTemplateBody]);
+  if (patch.onlinePaymentProvider !== undefined) {
+    const p = patch.onlinePaymentProvider;
+    if (p !== "none" && p !== "flutterwave" && p !== "pesapal") {
+      throw new Error("Invalid online payment provider.");
+    }
+    pairs.push(["online_payment_provider", p]);
+  }
   if (patch.flutterwaveEnabled !== undefined)
     pairs.push(["flutterwave_enabled", bool(patch.flutterwaveEnabled)]);
   if (patch.flutterwavePublicKey !== undefined)
     pairs.push(["flutterwave_public_key", patch.flutterwavePublicKey.trim()]);
   if (patch.flutterwaveSecretKey !== undefined && patch.flutterwaveSecretKey.trim()) {
     pairs.push(["flutterwave_secret_key", patch.flutterwaveSecretKey.trim()]);
+  }
+  if (patch.pesapalEnabled !== undefined)
+    pairs.push(["pesapal_enabled", bool(patch.pesapalEnabled)]);
+  if (patch.pesapalConsumerKey !== undefined)
+    pairs.push(["pesapal_consumer_key", patch.pesapalConsumerKey.trim()]);
+  if (patch.pesapalConsumerSecret !== undefined && patch.pesapalConsumerSecret.trim()) {
+    pairs.push(["pesapal_consumer_secret", patch.pesapalConsumerSecret.trim()]);
+    // Keys changed — force re-auth / allow IPN re-register on next checkout
+    const { clearPesapalTokenCache } = await import("./pesapal.server");
+    clearPesapalTokenCache();
+  }
+  if (patch.pesapalEnvironment !== undefined) {
+    const env = patch.pesapalEnvironment === "live" ? "live" : "sandbox";
+    pairs.push(["pesapal_environment", env]);
+    // Environment switch invalidates prior IPN id
+    pairs.push(["pesapal_ipn_id", ""]);
+    const { clearPesapalTokenCache } = await import("./pesapal.server");
+    clearPesapalTokenCache();
   }
   if (patch.googleAuthEnabled !== undefined)
     pairs.push(["google_auth_enabled", bool(patch.googleAuthEnabled)]);
@@ -317,6 +418,22 @@ export async function updateAppSettings(patch: SettingsPatch) {
     if (!isValidBodyFont(id)) throw new Error("Invalid body font.");
     pairs.push(["body_font", id]);
   }
+  if (patch.storefrontLayout !== undefined) {
+    pairs.push(["storefront_layout", normalizeStorefrontLayout(patch.storefrontLayout)]);
+  }
+  const colorPatch = (key: string, value: string | undefined, fallback: string, label: string) => {
+    if (value === undefined) return;
+    const trimmed = value.trim();
+    if (!isHexColor(trimmed) && !/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+      throw new Error(`Invalid ${label} color. Use a hex like #F9F7F2.`);
+    }
+    pairs.push([key, normalizeHex(trimmed, fallback)]);
+  };
+  colorPatch("theme_background", patch.themeBackground, DEFAULTS.themeBackground, "background");
+  colorPatch("theme_foreground", patch.themeForeground, DEFAULTS.themeForeground, "foreground");
+  colorPatch("theme_primary", patch.themePrimary, DEFAULTS.themePrimary, "primary");
+  colorPatch("theme_surface", patch.themeSurface, DEFAULTS.themeSurface, "surface");
+  colorPatch("theme_accent", patch.themeAccent, DEFAULTS.themeAccent, "accent");
 
   for (const [k, v] of pairs) await setSetting(k, v);
   return getAppSettings();

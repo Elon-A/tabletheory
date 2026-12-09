@@ -262,6 +262,12 @@ async function main() {
     ["flutterwave_enabled", "0"],
     ["flutterwave_public_key", ""],
     ["flutterwave_secret_key", ""],
+    ["online_payment_provider", "none"],
+    ["pesapal_enabled", "0"],
+    ["pesapal_consumer_key", ""],
+    ["pesapal_consumer_secret", ""],
+    ["pesapal_environment", "sandbox"],
+    ["pesapal_ipn_id", ""],
   ];
 
   for (const [k, v] of defaults) {
@@ -294,6 +300,18 @@ async function main() {
        AND flw.setting_value = '0'
        AND stripe.setting_value = '1'`,
     "flutterwave_enabled from stripe_enabled",
+  );
+
+  // If Flutterwave was already enabled, select it as the online provider
+  await tryQuery(
+    conn,
+    `UPDATE settings provider
+     INNER JOIN settings flw ON flw.setting_key = 'flutterwave_enabled'
+     SET provider.setting_value = 'flutterwave'
+     WHERE provider.setting_key = 'online_payment_provider'
+       AND (provider.setting_value = '' OR provider.setting_value = 'none')
+       AND flw.setting_value = '1'`,
+    "online_payment_provider from flutterwave_enabled",
   );
 
   // If every meal is in the past, roll the latest 7 forward from today
@@ -491,6 +509,23 @@ async function main() {
     ["body_font", "inter"],
   );
   console.log("OK: brand font defaults");
+
+  const themeDefaults: [string, string][] = [
+    ["storefront_layout", "orbit"],
+    ["theme_background", "#F9F7F2"],
+    ["theme_foreground", "#2A2722"],
+    ["theme_primary", "#2A2722"],
+    ["theme_surface", "#F1EEE7"],
+    ["theme_accent", "#E8E4DB"],
+  ];
+  for (const [k, v] of themeDefaults) {
+    await conn.query(
+      `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+      [k, v],
+    );
+  }
+  console.log("OK: storefront theme defaults");
 
   await conn.end();
   console.log("Migration complete.");

@@ -238,7 +238,7 @@ function AdminOrders() {
             <option value="all">All payments</option>
             <option value="cod">Cash on delivery</option>
             <option value="momo">Mobile Money</option>
-            <option value="card">Card / Flutterwave</option>
+            <option value="card">Card / online</option>
           </select>
           <div className="flex gap-2">
             <input
@@ -533,7 +533,7 @@ function OrderDetailPanel({
               )}
               <div>
                 <p className="text-sm font-medium">
-                  {o.payment === "card" ? "Flutterwave" : "Mobile Money"} —{" "}
+                  {o.payment === "card" ? "Online" : "Mobile Money"} —{" "}
                   {o.paymentReceived ? "Confirmed" : "Not confirmed"}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">

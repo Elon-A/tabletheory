@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2";
 import { execute, queryRows } from "../db.server";
+import { assertSafeWebhookUrl } from "../security.server";
 import { formatMoney, type AppSettings, type NotificationRecord, type NotifyStatus } from "../types";
 import { getAppSettings } from "./settings.server";
 
@@ -48,7 +49,8 @@ async function deliverWhatsapp(settings: AppSettings, recipient: string, body: s
     };
   }
   try {
-    const res = await fetch(settings.whatsappWebhookUrl, {
+    const webhookUrl = assertSafeWebhookUrl(settings.whatsappWebhookUrl, "WhatsApp webhook");
+    const res = await fetch(webhookUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -57,6 +59,8 @@ async function deliverWhatsapp(settings: AppSettings, recipient: string, body: s
           : {}),
       },
       body: JSON.stringify({ to: recipient, message: body, channel: "whatsapp" }),
+      redirect: "error",
+      signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) {
       return { status: "failed" as const, error: `Webhook HTTP ${res.status}` };
@@ -86,7 +90,8 @@ async function deliverEmail(
     };
   }
   try {
-    const res = await fetch(settings.emailWebhookUrl, {
+    const webhookUrl = assertSafeWebhookUrl(settings.emailWebhookUrl, "Email webhook");
+    const res = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -96,6 +101,8 @@ async function deliverEmail(
         text: body,
         channel: "email",
       }),
+      redirect: "error",
+      signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) {
       return { status: "failed" as const, error: `Webhook HTTP ${res.status}` };

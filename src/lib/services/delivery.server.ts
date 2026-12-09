@@ -598,7 +598,7 @@ export function toTrackingPayload(order: DeliveryOrderRecord) {
     paymentLabel: isCod
       ? "Cash on delivery"
       : order.payment === "card"
-        ? "Prepaid (Flutterwave)"
+        ? "Prepaid (online)"
         : "Prepaid (Mobile Money)",
     /** Amount rider must collect in cash; 0 when prepaid */
     collectAmount: isCod ? order.total : 0,

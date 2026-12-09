@@ -1,4 +1,6 @@
+import type { RowDataPacket } from "mysql2";
 import { useSession } from "@tanstack/react-start/server";
+import { queryOne } from "./db.server";
 import { getSessionSecret } from "./security.server";
 
 export type CustomerAuthUser = {
@@ -46,11 +48,33 @@ export async function getCustomerAuthUser(): Promise<CustomerAuthUser | null> {
     const session = await useSession<CustomerAuthUser>(sessionConfig());
     const data = session.data;
     if (!data?.customerId) return null;
+
+    // Re-validate so blocks / deletions take effect without waiting for cookie expiry
+    const { ensureCustomerOpsColumns } = await import("./services/customers.server");
+    await ensureCustomerOpsColumns();
+    const row = await queryOne<
+      RowDataPacket & {
+        id: number;
+        name: string;
+        phone: string | null;
+        email: string | null;
+        blocked: number | null;
+      }
+    >(
+      `SELECT id, name, phone, email, COALESCE(blocked, 0) AS blocked
+       FROM customers WHERE id = :id LIMIT 1`,
+      { id: data.customerId },
+    );
+    if (!row || Number(row.blocked) === 1) {
+      await session.clear();
+      return null;
+    }
+
     return {
-      customerId: data.customerId,
-      name: data.name ?? "",
-      phone: data.phone ?? null,
-      email: data.email ?? null,
+      customerId: row.id,
+      name: row.name ?? "",
+      phone: row.phone ?? null,
+      email: row.email ?? null,
     };
   } catch {
     return null;

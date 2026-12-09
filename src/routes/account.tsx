@@ -132,17 +132,13 @@ function AccountPage() {
           claimOrderNo: claimOrderNo.trim() || undefined,
         },
       });
-      setCustomer(profile);
-      setName(profile.name);
-      setPhone(profile.phone ?? "");
-      setEmail(profile.email ?? "");
-      setLocationId(profile.preferredLocationId ?? "");
-      setAddressDetail(profile.addressDetail ?? "");
       setRegPassword("");
-      toast.success("Account created. Your details will save with each order.");
+      const first = profile.name.trim().split(/\s+/)[0] || "";
+      const qs = new URLSearchParams({ welcome: "1" });
+      if (first) qs.set("hello", first);
+      window.location.assign(`/?${qs.toString()}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not create account.");
-    } finally {
       setBusy(false);
     }
   };

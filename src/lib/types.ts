@@ -1,10 +1,14 @@
 export type DiscountType = "percent" | "flat";
 export type OrderStatus = "pending" | "confirmed" | "out_for_delivery" | "delivered" | "cancelled";
 export type PaymentMethod = "momo" | "cod" | "card";
+/** Which gateway handles online card / MoMo checkout */
+export type OnlinePaymentProvider = "none" | "flutterwave" | "pesapal";
+export type PesapalEnvironment = "sandbox" | "live";
 export type StaffRole = "admin" | "manager" | "staff" | "kitchen" | "rider";
 export type CallOutcome = "reached" | "no_answer" | "confirmed" | "issue";
 export type NotifyChannel = "whatsapp" | "email";
 export type NotifyStatus = "queued" | "sent" | "failed" | "skipped";
+export type StorefrontLayoutId = "orbit" | "ledger" | "stage";
 
 export type AppSettings = {
   currencyCode: string;
@@ -41,11 +45,21 @@ export type AppSettings = {
   whatsappTemplateTeam: string;
   emailTemplateSubject: string;
   emailTemplateBody: string;
-  /** Online payments via Flutterwave (card + MoMo) */
+  /** Active online checkout gateway (card / MoMo redirect) */
+  onlinePaymentProvider: OnlinePaymentProvider;
+  /** True when the selected provider has credentials and can take card payments */
+  onlinePaymentsReady: boolean;
+  /** Flutterwave keys (used when onlinePaymentProvider === "flutterwave") */
   flutterwaveEnabled: boolean;
   flutterwavePublicKey: string;
   /** True when a secret key is stored (never expose the secret itself) */
   flutterwaveSecretConfigured: boolean;
+  /** Pesapal keys (used when onlinePaymentProvider === "pesapal") */
+  pesapalEnabled: boolean;
+  pesapalConsumerKey: string;
+  pesapalSecretConfigured: boolean;
+  pesapalEnvironment: PesapalEnvironment;
+  pesapalIpnConfigured: boolean;
   /** Customer sign-in with Google */
   googleAuthEnabled: boolean;
   googleClientId: string;
@@ -70,6 +84,14 @@ export type AppSettings = {
   displayFont: string;
   /** Google Font id for body UI text (`font-sans`) */
   bodyFont: string;
+  /** Homepage layout template */
+  storefrontLayout: StorefrontLayoutId;
+  /** Storefront light-mode palette (hex) */
+  themeBackground: string;
+  themeForeground: string;
+  themePrimary: string;
+  themeSurface: string;
+  themeAccent: string;
 };
 
 export type DeliveryLocationRecord = {

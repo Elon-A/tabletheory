@@ -308,6 +308,10 @@ export async function setCustomerRestrictions(input: {
       blockedReason,
     },
   );
+  if (blocked) {
+    const { revokeApiTokensForSubject } = await import("./delivery.server");
+    await revokeApiTokensForSubject("customer", input.id).catch(() => undefined);
+  }
   return getCustomerDetail(input.id);
 }
 
