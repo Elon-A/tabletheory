@@ -10,7 +10,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { reportClientError } from "../lib/client-error-reporting";
 import { BrandFonts } from "@/components/table-theory/brand-fonts";
 import { BrandTheme } from "@/components/table-theory/brand-theme";
 import { googleFontsStylesheetUrl, DEFAULT_BODY_FONT, DEFAULT_DISPLAY_FONT } from "@/lib/fonts";
@@ -43,7 +43,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportClientError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (

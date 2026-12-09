@@ -147,7 +147,7 @@ async function main() {
     await conn.query(
       `INSERT INTO meals
         (slug, service_date, title, short_description, long_description, price, image_url, ingredients, allergens, is_popular)
-       VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         m.slug,
         m.service_date,
