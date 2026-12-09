@@ -353,7 +353,16 @@ export async function updateAppSettings(patch: SettingsPatch) {
     pairs.push(["email_webhook_url", url]);
   }
   if (patch.senderApiToken !== undefined && patch.senderApiToken.trim()) {
-    pairs.push(["sender_api_token", patch.senderApiToken.trim()]);
+    const token = patch.senderApiToken
+      .trim()
+      .replace(/^Bearer\s+/i, "")
+      .trim()
+      .replace(/^["']|["']$/g, "");
+    pairs.push(["sender_api_token", token]);
+    // Saving a Sender.net token implies that transport — avoid staying on empty webhook mode
+    if (patch.emailMode === undefined) {
+      pairs.push(["email_mode", "sender"]);
+    }
   }
   if (patch.emailFrom !== undefined) pairs.push(["email_from", patch.emailFrom]);
   if (patch.teamNotifyEmail !== undefined)

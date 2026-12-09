@@ -17,6 +17,8 @@ type NotifRow = RowDataPacket & {
   sent_at: string | null;
 };
 
+type DeliverResult = { status: NotifyStatus; error: string | null };
+
 function mapNotif(r: NotifRow): NotificationRecord {
   return {
     id: r.id,
@@ -36,18 +38,40 @@ function renderTemplate(template: string, vars: Record<string, string>) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? "");
 }
 
+function normalizeBearerToken(raw: string) {
+  const token = raw.trim().replace(/^Bearer\s+/i, "").trim();
+  // Strip accidental wrapping quotes from copy/paste
+  return token.replace(/^["']|["']$/g, "").trim();
+}
+
+function parseSenderError(status: number, data: unknown): string {
+  if (!data || typeof data !== "object") return `Sender.net HTTP ${status}`;
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.message === "string" && obj.message.trim()) return obj.message.trim();
+  if (typeof obj.error === "string" && obj.error.trim()) return obj.error.trim();
+  if (obj.errors && typeof obj.errors === "object") {
+    const parts: string[] = [];
+    for (const [key, val] of Object.entries(obj.errors as Record<string, unknown>)) {
+      if (Array.isArray(val)) parts.push(`${key}: ${val.map(String).join(", ")}`);
+      else if (val != null) parts.push(`${key}: ${String(val)}`);
+    }
+    if (parts.length) return parts.join("; ");
+  }
+  return `Sender.net HTTP ${status}`;
+}
+
 async function deliverWhatsappTransport(
   settings: AppSettings,
   recipient: string,
   body: string,
-) {
+): Promise<DeliverResult> {
   if (settings.whatsappMode === "log_only") {
     console.info("[whatsapp:log_only]", { to: recipient, body });
-    return { status: "skipped" as const, error: "log_only mode" };
+    return { status: "skipped", error: "log_only mode" };
   }
   if (!settings.whatsappWebhookUrl) {
     return {
-      status: "skipped" as const,
+      status: "skipped",
       error: "WhatsApp webhook URL not configured.",
     };
   }
@@ -58,7 +82,7 @@ async function deliverWhatsappTransport(
       headers: {
         "Content-Type": "application/json",
         ...(settings.whatsappApiToken
-          ? { Authorization: `Bearer ${settings.whatsappApiToken}` }
+          ? { Authorization: `Bearer ${normalizeBearerToken(settings.whatsappApiToken)}` }
           : {}),
       },
       body: JSON.stringify({ to: recipient, message: body, channel: "whatsapp" }),
@@ -66,12 +90,12 @@ async function deliverWhatsappTransport(
       signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) {
-      return { status: "failed" as const, error: `Webhook HTTP ${res.status}` };
+      return { status: "failed", error: `Webhook HTTP ${res.status}` };
     }
-    return { status: "sent" as const, error: null };
+    return { status: "sent", error: null };
   } catch (e) {
     return {
-      status: "failed" as const,
+      status: "failed",
       error: e instanceof Error ? e.message : "WhatsApp send failed",
     };
   }
@@ -98,23 +122,58 @@ function escapeHtml(s: string) {
     .replace(/"/g, "&quot;");
 }
 
+/**
+ * Sender.net transactional API:
+ * POST https://api.sender.net/v2/message/send
+ * Auth: Authorization: Bearer <API access token>
+ * Required: from.{email,name}, to.email, subject (+ html and/or text)
+ * From address must be on a domain verified in the Sender.net account.
+ */
 async function deliverViaSender(
   settings: AppSettings,
   recipient: string,
   subject: string,
   body: string,
-) {
-  const token = settings.senderApiToken?.trim();
+): Promise<DeliverResult> {
+  const token = normalizeBearerToken(settings.senderApiToken || "");
   if (!token) {
-    return { status: "skipped" as const, error: "Sender.net API token not configured." };
+    return { status: "skipped", error: "Sender.net API token not configured." };
   }
-  const fromEmail = (settings.emailFrom || "").trim();
-  if (!fromEmail || !fromEmail.includes("@")) {
+  if (token.length < 20) {
     return {
-      status: "skipped" as const,
-      error: "From email must be set (verified domain in Sender.net).",
+      status: "failed",
+      error: "Sender.net API token looks too short. Paste the full token from Account → API access tokens.",
     };
   }
+
+  const fromEmail = (settings.emailFrom || "").trim();
+  if (!fromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail)) {
+    return {
+      status: "skipped",
+      error: "Set a valid From email on a domain verified in Sender.net.",
+    };
+  }
+
+  const toEmail = recipient.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+    return { status: "failed", error: "Recipient must be a valid email address." };
+  }
+
+  const fromName = (settings.siteName || "Table Theory").trim().slice(0, 120) || "Table Theory";
+  const safeSubject = subject.trim().slice(0, 200) || "Table Theory";
+  const textBody = body.trim() || " ";
+  const htmlBody = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;line-height:1.55;color:#111">
+${escapeHtml(textBody).replace(/\n/g, "<br/>")}
+</div>`;
+
+  const payload = {
+    from: { email: fromEmail, name: fromName },
+    to: { email: toEmail },
+    subject: safeSubject,
+    text: textBody,
+    html: htmlBody,
+  };
+
   try {
     const res = await fetch("https://api.sender.net/v2/message/send", {
       method: "POST",
@@ -123,33 +182,44 @@ async function deliverViaSender(
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({
-        from: {
-          email: fromEmail,
-          name: settings.siteName || "Table Theory",
-        },
-        to: { email: recipient.trim() },
-        subject,
-        text: body,
-        html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap">${escapeHtml(body)}</div>`,
-      }),
+      body: JSON.stringify(payload),
       redirect: "error",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(20_000),
     });
-    if (!res.ok) {
-      let detail = `Sender.net HTTP ${res.status}`;
+
+    let data: unknown = null;
+    const raw = await res.text();
+    if (raw) {
       try {
-        const data = (await res.json()) as { message?: string; error?: string };
-        detail = data.message || data.error || detail;
+        data = JSON.parse(raw);
       } catch {
-        /* ignore body parse */
+        data = { message: raw.slice(0, 300) };
       }
-      return { status: "failed" as const, error: detail };
     }
-    return { status: "sent" as const, error: null };
+
+    if (!res.ok) {
+      const detail = parseSenderError(res.status, data);
+      console.error("[sender.net] send failed", res.status, detail, data);
+      return { status: "failed", error: detail };
+    }
+
+    const okObj = data as { success?: boolean; message?: string; emailId?: string } | null;
+    if (okObj && okObj.success === false) {
+      return {
+        status: "failed",
+        error: okObj.message || "Sender.net rejected the message.",
+      };
+    }
+
+    console.info("[sender.net] sent", {
+      to: toEmail,
+      emailId: okObj?.emailId ?? null,
+    });
+    return { status: "sent", error: null };
   } catch (e) {
+    console.error("[sender.net] request error", e);
     return {
-      status: "failed" as const,
+      status: "failed",
       error: e instanceof Error ? e.message : "Sender.net send failed",
     };
   }
@@ -160,18 +230,25 @@ async function deliverEmailTransport(
   recipient: string,
   subject: string,
   body: string,
-) {
+): Promise<DeliverResult> {
   if (settings.emailMode === "log_only") {
     console.info("[email:log_only]", { to: recipient, subject, body });
-    return { status: "skipped" as const, error: "log_only mode" };
+    return { status: "skipped", error: "log_only mode" };
   }
-  if (settings.emailMode === "sender") {
+
+  const hasSenderToken = Boolean(normalizeBearerToken(settings.senderApiToken || ""));
+  // Prefer Sender.net when selected, or when a token exists and webhook URL is empty
+  if (
+    settings.emailMode === "sender" ||
+    (hasSenderToken && !settings.emailWebhookUrl?.trim())
+  ) {
     return deliverViaSender(settings, recipient, subject, body);
   }
+
   if (!settings.emailWebhookUrl) {
     return {
-      status: "skipped" as const,
-      error: "Email webhook URL not configured.",
+      status: "skipped",
+      error: "Email webhook URL not configured (or switch Email mode to Sender.net).",
     };
   }
   try {
@@ -190,12 +267,12 @@ async function deliverEmailTransport(
       signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) {
-      return { status: "failed" as const, error: `Webhook HTTP ${res.status}` };
+      return { status: "failed", error: `Webhook HTTP ${res.status}` };
     }
-    return { status: "sent" as const, error: null };
+    return { status: "sent", error: null };
   } catch (e) {
     return {
-      status: "failed" as const,
+      status: "failed",
       error: e instanceof Error ? e.message : "Email send failed",
     };
   }
@@ -206,9 +283,9 @@ async function deliverEmail(
   recipient: string,
   subject: string,
   body: string,
-) {
+): Promise<DeliverResult> {
   if (!settings.notifyEmailEnabled) {
-    return { status: "skipped" as const, error: "Email notifications disabled." };
+    return { status: "skipped", error: "Email notifications disabled." };
   }
   return deliverEmailTransport(settings, recipient, subject, body);
 }
@@ -237,9 +314,11 @@ async function queueAndSend(input: {
   subject?: string | null;
   body: string;
   orderNo?: string | null;
-  deliver: () => Promise<{ status: NotifyStatus; error: string | null }>;
-}) {
-  if (!input.recipient.trim()) return;
+  deliver: () => Promise<DeliverResult>;
+}): Promise<DeliverResult> {
+  if (!input.recipient.trim()) {
+    return { status: "skipped", error: "Empty recipient." };
+  }
   const insert = await execute(
     `INSERT INTO notifications (channel, recipient, subject, body, related_order_no, status)
      VALUES (:channel, :recipient, :subject, :body, :orderNo, 'queued')`,
@@ -262,6 +341,7 @@ async function queueAndSend(input: {
       error: result.error,
     },
   );
+  return result;
 }
 
 export async function notifyNewOrder(order: {
@@ -336,17 +416,23 @@ export async function sendTestNotification(channel: "whatsapp" | "email", recipi
   const body =
     channel === "whatsapp"
       ? "Table Theory test WhatsApp notification."
-      : "Table Theory test email notification.";
+      : "Table Theory test email notification. If you received this, Sender.net (or your email webhook) is working.";
   const subject = "Table Theory test";
-  await queueAndSend({
+
+  // Tests bypass the order-alert channel toggles so you can verify transport setup.
+  const result = await queueAndSend({
     channel,
     recipient,
     subject,
     body,
     deliver: () =>
       channel === "whatsapp"
-        ? deliverWhatsapp(settings, recipient, body)
-        : deliverEmail(settings, recipient, subject, body),
+        ? deliverWhatsappTransport(settings, recipient, body)
+        : deliverEmailTransport(settings, recipient, subject, body),
   });
-  return { ok: true };
+
+  if (result.status !== "sent") {
+    throw new Error(result.error || `Test ${channel} ${result.status}.`);
+  }
+  return { ok: true as const, status: result.status };
 }

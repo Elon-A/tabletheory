@@ -750,7 +750,11 @@ function AdminSettings() {
               title="Order alerts"
               subtitle="WhatsApp and email (Sender.net or webhook) when a plate is reserved."
               busy={busy}
-              onSave={() =>
+              onSave={() => {
+                const nextEmailMode =
+                  senderTokenInput.trim() && form.emailMode === "webhook"
+                    ? "sender"
+                    : form.emailMode;
                 void persist(
                   {
                     notifyWhatsappEnabled: form.notifyWhatsappEnabled,
@@ -764,7 +768,7 @@ function AdminSettings() {
                     ...(whatsappTokenInput.trim()
                       ? { whatsappApiToken: whatsappTokenInput.trim() }
                       : {}),
-                    emailMode: form.emailMode,
+                    emailMode: nextEmailMode,
                     emailWebhookUrl: form.emailWebhookUrl,
                     ...(senderTokenInput.trim()
                       ? { senderApiToken: senderTokenInput.trim() }
@@ -781,8 +785,8 @@ function AdminSettings() {
                 ).then(() => {
                   setWhatsappTokenInput("");
                   setSenderTokenInput("");
-                })
-              }
+                });
+              }}
             >
               <div className="grid sm:grid-cols-2 gap-2">
                 <Toggle
@@ -870,14 +874,33 @@ function AdminSettings() {
                   label="Sender.net API token"
                   configured={Boolean(form.senderApiTokenConfigured)}
                   value={senderTokenInput}
-                  onChange={setSenderTokenInput}
-                  placeholder="Paste Bearer API token"
+                  onChange={(v) => {
+                    setSenderTokenInput(v);
+                    if (v.trim() && form.emailMode !== "sender") {
+                      setForm({ ...form, emailMode: "sender" });
+                    }
+                  }}
+                  placeholder="Paste API access token"
                 />
-                {form.emailMode === "sender" && !form.senderApiTokenConfigured && !senderTokenInput.trim() && (
-                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                    Token required before emails will send.
-                  </p>
-                )}
+                {form.emailMode !== "sender" &&
+                  (form.senderApiTokenConfigured || senderTokenInput.trim()) && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                      Token is saved, but Email mode is not Sender.net. Switch mode to Sender.net
+                      (API) and Save, or paste the token again (it will switch automatically).
+                    </p>
+                  )}
+                {form.emailMode === "sender" &&
+                  !form.senderApiTokenConfigured &&
+                  !senderTokenInput.trim() && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                      Token required before emails will send.
+                    </p>
+                  )}
+                <p className="text-[11px] text-muted-foreground">
+                  From email must use a domain verified in Sender.net (Settings → Domains). Default
+                  seed address <span className="font-mono">orders@tabletheory.ug</span> only works
+                  after that domain is verified.
+                </p>
               </div>
 
               {form.emailMode === "webhook" && (
@@ -979,9 +1002,22 @@ function AdminSettings() {
                   >
                     <div className="flex justify-between gap-2">
                       <span className="capitalize font-medium">{n.channel}</span>
-                      <span className="text-muted-foreground">{n.status}</span>
+                      <span
+                        className={
+                          n.status === "sent"
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : n.status === "failed"
+                              ? "text-destructive"
+                              : "text-muted-foreground"
+                        }
+                      >
+                        {n.status}
+                      </span>
                     </div>
                     <p className="text-muted-foreground break-all">{n.recipient}</p>
+                    {n.errorMessage ? (
+                      <p className="text-destructive/90 break-words">{n.errorMessage}</p>
+                    ) : null}
                   </article>
                 ))}
                 {notifs.length === 0 && (
@@ -1052,11 +1088,17 @@ async function sendTest(
   }
   try {
     await testNotification({ data: { channel, recipient: testTo.trim() } });
-    toast.success(`Test ${channel} queued.`);
+    toast.success(`Test ${channel} sent.`);
     setNotifs(await fetchNotifications());
     setNotifPage(0);
   } catch (err) {
     toast.error(err instanceof Error ? err.message : "Test failed.");
+    try {
+      setNotifs(await fetchNotifications());
+      setNotifPage(0);
+    } catch {
+      /* ignore refresh errors */
+    }
   }
 }
 
