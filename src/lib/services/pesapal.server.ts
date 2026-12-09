@@ -178,7 +178,7 @@ export async function createPesapalCheckout(input: {
   const phone = (input.customerPhone || "").trim();
   const email =
     input.customerEmail?.trim() ||
-    `order+${input.orderNo.replace(/[^a-zA-Z0-9]/g, "")}@tabletheory.com`;
+    `order+${input.orderNo.replace(/[^a-zA-Z0-9]/g, "")}@tabletheory.ug`;
 
   const description = `${input.quantity} × ${input.mealTitle} · ${input.orderNo}`.slice(0, 100);
 

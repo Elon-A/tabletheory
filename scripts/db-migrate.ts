@@ -230,6 +230,7 @@ async function main() {
       name VARCHAR(120) NOT NULL,
       active TINYINT(1) NOT NULL DEFAULT 1,
       sort_order INT NOT NULL DEFAULT 0,
+      delivery_fee DECIMAL(12, 2) NOT NULL DEFAULT 0,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     "delivery_locations",
@@ -250,7 +251,7 @@ async function main() {
     ["whatsapp_api_token", ""],
     ["email_mode", "webhook"],
     ["email_webhook_url", ""],
-    ["email_from", "orders@tabletheory.com"],
+    ["email_from", "orders@tabletheory.ug"],
     ["team_notify_email", ""],
     ["team_notify_whatsapp", ""],
     ["whatsapp_template_customer", "Hi {{name}}, your Table Theory order {{orderNo}} is received. Total: {{total}}. We will confirm delivery shortly."],
@@ -563,6 +564,36 @@ async function main() {
     `ALTER TABLE password_reset_tokens
      CHANGE COLUMN email contact VARCHAR(160) NOT NULL`,
     "password_reset_tokens.contact",
+  );
+
+  await tryQuery(
+    conn,
+    `ALTER TABLE meals ADD COLUMN deleted_at DATETIME NULL`,
+    "meals.deleted_at",
+  );
+  await tryQuery(
+    conn,
+    `ALTER TABLE delivery_locations ADD COLUMN delivery_fee DECIMAL(12, 2) NOT NULL DEFAULT 0`,
+    "delivery_locations.delivery_fee",
+  );
+  await tryQuery(
+    conn,
+    `ALTER TABLE orders ADD COLUMN delivery_fee DECIMAL(12, 2) NOT NULL DEFAULT 0`,
+    "orders.delivery_fee",
+  );
+
+  // Prefer .ug defaults when still on the old seeded .com addresses
+  await tryQuery(
+    conn,
+    `UPDATE settings SET setting_value = 'orders@tabletheory.ug'
+     WHERE setting_key = 'email_from' AND setting_value = 'orders@tabletheory.com'`,
+    "email_from → tabletheory.ug",
+  );
+  await tryQuery(
+    conn,
+    `UPDATE staff_users SET email = REPLACE(email, '@tabletheory.com', '@tabletheory.ug')
+     WHERE email LIKE '%@tabletheory.com'`,
+    "staff emails → tabletheory.ug",
   );
 
   await conn.end();

@@ -126,20 +126,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       meta: [
         { charSet: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1" },
-        { title: "Table Theory — The science of taste, the art of service." },
+        { title: "Table Theory | The science of taste, the art of service." },
         {
           name: "description",
           content:
-            "The science of taste, the art of service. A daily fixed-meal delivery — one dish, prepared with intention, delivered to your door.",
+            "The science of taste, the art of service. A daily fixed-meal delivery: one dish, prepared with intention, delivered to your door.",
         },
         {
           property: "og:title",
-          content: "Table Theory — The science of taste, the art of service.",
+          content: "Table Theory | The science of taste, the art of service.",
         },
         {
           property: "og:description",
           content:
-            "The science of taste, the art of service. A daily fixed-meal delivery — one dish, prepared with intention, delivered to your door.",
+            "The science of taste, the art of service. A daily fixed-meal delivery: one dish, prepared with intention, delivered to your door.",
         },
         { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },

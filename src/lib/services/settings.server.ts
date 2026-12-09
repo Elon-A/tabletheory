@@ -43,7 +43,7 @@ const DEFAULTS: AppSettings = {
   emailMode: "webhook",
   emailWebhookUrl: "",
   senderApiToken: "",
-  emailFrom: "orders@tabletheory.com",
+  emailFrom: "orders@tabletheory.ug",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",
   whatsappTemplateCustomer:

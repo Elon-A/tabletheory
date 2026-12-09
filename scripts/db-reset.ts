@@ -59,7 +59,7 @@ async function main() {
 
   await runNpm("db:setup");
   await runNpm("db:migrate");
-  console.log("Reset complete. Admin: admin@tabletheory.com / admin123");
+  console.log("Reset complete. Admin: admin@tabletheory.ug / admin123");
 }
 
 main().catch((err) => {

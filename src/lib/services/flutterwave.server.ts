@@ -32,7 +32,7 @@ export async function createFlutterwaveCheckout(input: {
 
   const email =
     input.customerEmail?.trim() ||
-    `order+${input.orderNo.replace(/[^a-zA-Z0-9]/g, "")}@tabletheory.com`;
+    `order+${input.orderNo.replace(/[^a-zA-Z0-9]/g, "")}@tabletheory.ug`;
 
   const res = await fetch(FLW_PAYMENTS_URL, {
     method: "POST",

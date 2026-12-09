@@ -41,6 +41,7 @@ type OrderRow = RowDataPacket & {
   unit_price: string | number;
   subtotal: string | number;
   discount_amount: string | number;
+  delivery_fee?: string | number | null;
   total: string | number;
   currency_code: string;
   promo_code: string | null;
@@ -92,6 +93,7 @@ function mapOrder(row: OrderRow, requireCallForCodNew: boolean): OrderRecord {
     unitPrice: Number(row.unit_price),
     subtotal: Number(row.subtotal),
     discountAmount: Number(row.discount_amount),
+    deliveryFee: Number(row.delivery_fee ?? 0),
     total: Number(row.total),
     currencyCode: row.currency_code,
     promoCode: row.promo_code,
@@ -557,7 +559,7 @@ export async function placeDailyOrder(input: {
   }
   if (isTodayOrderCutoffPassed(serviceDay, settings.orderCutoffTime, settings.timezone)) {
     throw new Error(
-      `Today's plate is closed — orders cut off at ${formatCutoffLabel(settings.orderCutoffTime)}. Choose another day.`,
+      `Today's plate is closed. Orders cut off at ${formatCutoffLabel(settings.orderCutoffTime)}. Choose another day.`,
     );
   }
 
@@ -569,7 +571,7 @@ export async function placeDailyOrder(input: {
   if (detail.length < 3) {
     throw new Error("Please add a few more delivery details (plot, landmark, etc.).");
   }
-  const address = `${location.name} — ${detail}`.slice(0, 255);
+  const address = `${location.name}: ${detail}`.slice(0, 255);
 
   const sessionCustomer = await getCustomerAuthUser();
 
@@ -620,6 +622,7 @@ export async function placeDailyOrder(input: {
 
   const unitPrice = meal.price;
   const subtotal = unitPrice * quantity;
+  const deliveryFee = Math.max(0, Number(location.deliveryFee) || 0);
   let discountAmount = 0;
   let promoCode: string | null = null;
 
@@ -630,18 +633,18 @@ export async function placeDailyOrder(input: {
     promoCode = validated.promo.code;
   }
 
-  const total = Math.max(0, subtotal - discountAmount);
+  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
   const phone = normalizePhone(input.phone);
   const orderNo = await makeUniqueOrderNo();
 
   const result = await execute(
     `INSERT INTO orders
       (order_no, customer_id, customer_name, phone, address, delivery_location_id, address_detail,
-       meal_id, meal_title, service_date, quantity, unit_price, subtotal, discount_amount, total,
+       meal_id, meal_title, service_date, quantity, unit_price, subtotal, discount_amount, delivery_fee, total,
        currency_code, promo_code, payment_method, notes, status)
      VALUES
       (:orderNo, :customerId, :customerName, :phone, :address, :locationId, :addressDetail,
-       :mealId, :mealTitle, :serviceDate, :quantity, :unitPrice, :subtotal, :discountAmount, :total,
+       :mealId, :mealTitle, :serviceDate, :quantity, :unitPrice, :subtotal, :discountAmount, :deliveryFee, :total,
        :currencyCode, :promoCode, :payment, :notes, 'pending')`,
     {
       orderNo,
@@ -658,6 +661,7 @@ export async function placeDailyOrder(input: {
       unitPrice,
       subtotal,
       discountAmount,
+      deliveryFee,
       total,
       currencyCode: settings.currencyCode,
       promoCode,

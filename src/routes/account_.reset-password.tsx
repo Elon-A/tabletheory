@@ -11,7 +11,7 @@ export const Route = createFileRoute("/account_/reset-password")({
   }),
   head: () => ({
     meta: [
-      { title: "Reset password — Table Theory" },
+      { title: "Reset password | Table Theory" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

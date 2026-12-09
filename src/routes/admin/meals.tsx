@@ -6,6 +6,7 @@ import {
   MEAL_IMAGE_GUIDE,
 } from "@/components/admin/meal-image-crop";
 import {
+  deleteMeal,
   fetchAdminMeals,
   fetchSettings,
   saveMeal,
@@ -15,7 +16,7 @@ import { DEFAULT_TIMEZONE, todayInTimezone } from "@/lib/datetime";
 import type { AppSettings, MealRecord } from "@/lib/types";
 import { formatMoney } from "@/lib/types";
 import { toast } from "sonner";
-import { Plus, Upload } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
 
 export const Route = createFileRoute("/admin/meals")({
   component: AdminMeals,
@@ -144,6 +145,29 @@ function AdminMeals() {
     }
   };
 
+  const onSoftDelete = async () => {
+    if (!selected || creating) return;
+    if (
+      !window.confirm(
+        `Soft-delete “${selected.title}”? It will leave the menu but stay in the database for order history.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await deleteMeal({ data: { id: selected.id } });
+      toast.success("Meal deleted.");
+      setSelectedId(null);
+      setCreating(false);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Delete failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!creating && !selected) return;
@@ -230,7 +254,7 @@ function AdminMeals() {
             </button>
           ))}
           {meals.length === 0 && !creating && (
-            <p className="text-xs text-muted-foreground px-2">No meals yet — add one.</p>
+            <p className="text-xs text-muted-foreground px-2">No meals yet. Add one.</p>
           )}
         </div>
 
@@ -367,6 +391,17 @@ function AdminMeals() {
                   className="px-6 py-3 rounded-full ring-1 ring-hairline text-sm font-medium"
                 >
                   Cancel
+                </button>
+              )}
+              {!creating && selected && (
+                <button
+                  type="button"
+                  disabled={busy || uploading}
+                  onClick={onSoftDelete}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-destructive ring-1 ring-destructive/30 text-sm font-medium hover:bg-destructive/5 disabled:opacity-60"
+                >
+                  <Trash2 className="size-4" />
+                  Delete meal
                 </button>
               )}
             </div>

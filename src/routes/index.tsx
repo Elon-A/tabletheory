@@ -72,7 +72,7 @@ const FALLBACK_SETTINGS: AppSettings = {
   emailMode: "webhook",
   emailWebhookUrl: "",
   senderApiToken: "",
-  emailFrom: "orders@tabletheory.com",
+  emailFrom: "orders@tabletheory.ug",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",
   whatsappTemplateCustomer: "",

@@ -8,7 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 export const Route = createFileRoute("/portal_/forgot-password")({
   head: () => ({
     meta: [
-      { title: "Forgot password — Team Portal" },
+      { title: "Forgot password | Team Portal" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

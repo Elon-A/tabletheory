@@ -43,7 +43,7 @@ export function WelcomeModal({
               {greeting}
             </DialogTitle>
             <DialogDescription className="text-sm leading-relaxed text-muted-foreground text-pretty">
-              Your account is ready. {siteName} is Kampala’s daily fixed-plate ritual — one
+              Your account is ready. {siteName} is Kampala’s daily fixed-plate ritual: one
               thoughtfully cooked meal each day, delivered to your door.
             </DialogDescription>
           </DialogHeader>
@@ -64,7 +64,7 @@ export function WelcomeModal({
             <WelcomePoint
               icon={<MapPin className="size-3.5" />}
               title="Faster next time"
-              body="We save your details so checkout is quicker — and you can track past plates from your account."
+              body="We save your details so checkout is quicker, and you can track past plates from your account."
             />
           </ul>
 

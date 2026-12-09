@@ -8,7 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 export const Route = createFileRoute("/account_/forgot-password")({
   head: () => ({
     meta: [
-      { title: "Forgot password — Table Theory" },
+      { title: "Forgot password | Table Theory" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

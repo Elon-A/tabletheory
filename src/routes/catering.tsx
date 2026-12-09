@@ -59,7 +59,7 @@ function CateringPage() {
               <p className="text-muted-foreground leading-relaxed text-pretty mt-6 max-w-[44ch]">
                 For offices, launches, and private dinners across Kampala. We design a short,
                 considered menu, finish hot elements on-site, and serve food that tastes the way
-                the chef intended — not the way the road tested it.
+                the chef intended, not the way the road tested it.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
                 <button
@@ -95,7 +95,7 @@ function CateringPage() {
             <Pillar
               icon={<ChefHat className="size-4" />}
               title="Tight, considered menus"
-              body="We propose one or two anchor dishes built around what the season is doing best — never a sprawling buffet."
+              body="We propose one or two anchor dishes built around what the season is doing best, never a sprawling buffet."
             />
             <Pillar
               icon={<Sparkles className="size-4" />}

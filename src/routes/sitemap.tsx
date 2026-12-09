@@ -9,7 +9,7 @@ import { useState } from "react";
 export const Route = createFileRoute("/sitemap")({
   head: () =>
     pageSeoHead({
-      title: "Sitemap — Table Theory",
+      title: "Sitemap | Table Theory",
       description:
         "Find the main pages on Table Theory: today's plate, this week's menu, catering, journal, account, and policies.",
       path: "/sitemap",
@@ -35,7 +35,7 @@ function SitemapPage() {
             Sitemap
           </h1>
           <p className="mt-3 text-sm text-muted-foreground max-w-[42ch]">
-            The main public pages on Table Theory — the ones we want guests (and search engines) to
+            The main public pages on Table Theory, the ones we want guests (and search engines) to
             find first.
           </p>
 

@@ -15,10 +15,10 @@ export const Route = createFileRoute("/blog/$slug")({
   },
   head: ({ loaderData, params }) => {
     const post = loaderData;
-    if (!post) return { meta: [{ title: "Journal — Table Theory" }] };
+    if (!post) return { meta: [{ title: "Journal | Table Theory" }] };
     const path = `/blog/${params.slug}`;
     return pageSeoHead({
-      title: `${post.title} — Table Theory`,
+      title: `${post.title} | Table Theory`,
       description: post.excerpt,
       ogTitle: post.title,
       ogDescription: post.excerpt,

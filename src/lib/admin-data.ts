@@ -185,7 +185,7 @@ export const mockStaff: StaffMember[] = [
   {
     id: "s1",
     name: "Grace Nabwire",
-    email: "care@tabletheory.com",
+    email: "care@tabletheory.ug",
     role: "customer_care",
     active: true,
     lastActive: "2026-06-02T11:00:00",
@@ -193,7 +193,7 @@ export const mockStaff: StaffMember[] = [
   {
     id: "s2",
     name: "Peter Mugisha",
-    email: "kitchen@tabletheory.com",
+    email: "kitchen@tabletheory.ug",
     role: "kitchen",
     active: true,
     lastActive: "2026-06-02T06:30:00",

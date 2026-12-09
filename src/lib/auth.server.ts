@@ -145,7 +145,7 @@ export function canManageCustomerLocks(role: StaffRole) {
 }
 
 export function canConfigureNotifications(role: StaffRole) {
-  return role === "admin";
+  return role === "admin" || role === "manager";
 }
 
 export function canManageStaffAccounts(role: StaffRole) {

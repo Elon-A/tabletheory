@@ -90,9 +90,11 @@ CREATE TABLE meals (
   allergens JSON NOT NULL,
   is_popular TINYINT(1) NOT NULL DEFAULT 0,
   available TINYINT(1) NOT NULL DEFAULT 1,
+  deleted_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_meals_service_date (service_date)
+  KEY idx_meals_service_date (service_date),
+  KEY idx_meals_deleted_at (deleted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE promotions (
@@ -113,6 +115,7 @@ CREATE TABLE delivery_locations (
   name VARCHAR(120) NOT NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 0,
+  delivery_fee DECIMAL(12, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -132,6 +135,7 @@ CREATE TABLE orders (
   unit_price DECIMAL(12, 2) NOT NULL,
   subtotal DECIMAL(12, 2) NOT NULL,
   discount_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  delivery_fee DECIMAL(12, 2) NOT NULL DEFAULT 0,
   total DECIMAL(12, 2) NOT NULL,
   currency_code VARCHAR(8) NOT NULL DEFAULT 'UGX',
   promo_code VARCHAR(40) NULL,

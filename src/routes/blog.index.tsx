@@ -9,7 +9,7 @@ import { useState } from "react";
 export const Route = createFileRoute("/blog/")({
   head: () =>
     pageSeoHead({
-      title: "Journal — Table Theory",
+      title: "Journal | Table Theory",
       description:
         "Notes from the kitchen on outside catering, office meal delivery, and the case for a simpler daily plate.",
       path: "/blog",

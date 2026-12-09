@@ -80,7 +80,7 @@ const defaultSettings: AppSettings = {
   emailMode: "webhook",
   emailWebhookUrl: "",
   senderApiToken: "",
-  emailFrom: "orders@tabletheory.com",
+  emailFrom: "orders@tabletheory.ug",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",
   whatsappTemplateCustomer: "",
@@ -182,7 +182,10 @@ export function OrderSheet({
   const mealOrderable = meal?.orderable !== false;
   const codMax = Math.max(1, Math.min(20, settings.codMaxQuantity || 1));
   const maxQty = payment === "cod" ? codMax : 20;
-  const total = (meal?.price ?? 0) * quantity;
+  const selectedLocation =
+    locationId === "" ? null : locations.find((l) => l.id === locationId) ?? null;
+  const deliveryFee = selectedLocation?.deliveryFee ?? 0;
+  const total = (meal?.price ?? 0) * quantity + deliveryFee;
   const cardEnabled = Boolean(settings.onlinePaymentsReady);
   const providerLabel =
     settings.onlinePaymentProvider === "pesapal" ? "Pesapal" : "Flutterwave";
@@ -268,7 +271,7 @@ export function OrderSheet({
     if (!meal || busy) return;
     if (meal.orderable === false) {
       toast.error(
-        `Today's plate is closed — orders cut off at ${formatCutoffLabel(settings.orderCutoffTime || "10:00")}.`,
+        `Today's plate is closed. Orders cut off at ${formatCutoffLabel(settings.orderCutoffTime || "10:00")}.`,
       );
       return;
     }
@@ -414,7 +417,7 @@ export function OrderSheet({
               <SheetDescription className="text-sm text-muted-foreground mt-1">
                 {mode === "daily"
                   ? "A simple, three-step reservation."
-                  : "Tell us about the gathering — we'll reply within the hour."}
+                  : "Tell us about the gathering. We'll reply within the hour."}
               </SheetDescription>
               {signedInName ? (
                 <p className="mt-3 text-[12px] text-muted-foreground">
@@ -610,7 +613,9 @@ export function OrderSheet({
                       <option value="">Select area…</option>
                       {locations.map((loc) => (
                         <option key={loc.id} value={loc.id}>
-                          {loc.name}
+                          {loc.deliveryFee > 0
+                            ? `${loc.name} (+${formatMoney(loc.deliveryFee, settings)})`
+                            : loc.name}
                         </option>
                       ))}
                     </select>
@@ -672,6 +677,12 @@ export function OrderSheet({
                 </Field>
 
                 <div className="pt-2 border-t border-hairline">
+                  {deliveryFee > 0 && (
+                    <div className="flex justify-between items-baseline pt-4 text-sm text-muted-foreground">
+                      <span>Shipping</span>
+                      <span>{formatMoney(deliveryFee, settings)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-baseline pt-4">
                     <span className="text-xs uppercase tracking-widest text-muted-foreground">Total</span>
                     <span className="font-display text-2xl font-medium">
@@ -919,7 +930,7 @@ function DailyConfirmation({
       </div>
       <SheetTitle className="font-display text-2xl font-medium">Reservation received.</SheetTitle>
       <SheetDescription className="text-sm text-muted-foreground mt-1">
-        Order <span className="font-mono text-foreground">{orderNo}</span> — we will reach out shortly.
+        Order <span className="font-mono text-foreground">{orderNo}</span>. We will reach out shortly.
       </SheetDescription>
 
       <div className="mt-8 rounded-2xl border border-hairline p-5 bg-surface space-y-3">
@@ -984,7 +995,7 @@ function CateringConfirmation({
       </div>
       <SheetTitle className="font-display text-2xl font-medium">Enquiry received.</SheetTitle>
       <SheetDescription className="text-sm text-muted-foreground mt-1">
-        Reference <span className="font-mono text-foreground">{orderNo}</span> — the kitchen will
+        Reference <span className="font-mono text-foreground">{orderNo}</span>. The kitchen will
         reply with a tailored menu and quote within the hour.
       </SheetDescription>
 

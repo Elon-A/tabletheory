@@ -7,6 +7,7 @@ type LocationRow = RowDataPacket & {
   name: string;
   active: number;
   sort_order: number;
+  delivery_fee?: string | number | null;
 };
 
 function mapLocation(row: LocationRow): DeliveryLocationRecord {
@@ -15,6 +16,7 @@ function mapLocation(row: LocationRow): DeliveryLocationRecord {
     name: row.name,
     active: Boolean(row.active),
     sortOrder: row.sort_order,
+    deliveryFee: Number(row.delivery_fee ?? 0),
   };
 }
 
@@ -37,16 +39,18 @@ export async function getDeliveryLocation(id: number) {
   return row ? mapLocation(row) : null;
 }
 
-export async function createDeliveryLocation(name: string) {
+export async function createDeliveryLocation(name: string, deliveryFee = 0) {
   const trimmed = name.trim();
   if (trimmed.length < 2) throw new Error("Location name is too short.");
+  const fee = Math.max(0, Number(deliveryFee) || 0);
   const max = await queryOne<RowDataPacket & { m: number | null }>(
     `SELECT MAX(sort_order) AS m FROM delivery_locations`,
   );
   const sortOrder = Number(max?.m ?? 0) + 1;
   const result = await execute(
-    `INSERT INTO delivery_locations (name, active, sort_order) VALUES (:name, 1, :sortOrder)`,
-    { name: trimmed, sortOrder },
+    `INSERT INTO delivery_locations (name, active, sort_order, delivery_fee)
+     VALUES (:name, 1, :sortOrder, :deliveryFee)`,
+    { name: trimmed, sortOrder, deliveryFee: fee },
   );
   return getDeliveryLocation(result.insertId);
 }
@@ -56,20 +60,27 @@ export async function updateDeliveryLocation(input: {
   name?: string;
   active?: boolean;
   sortOrder?: number;
+  deliveryFee?: number;
 }) {
   const current = await getDeliveryLocation(input.id);
   if (!current) throw new Error("Location not found.");
+  const fee =
+    input.deliveryFee === undefined
+      ? current.deliveryFee
+      : Math.max(0, Number(input.deliveryFee) || 0);
   await execute(
     `UPDATE delivery_locations SET
        name = :name,
        active = :active,
-       sort_order = :sortOrder
+       sort_order = :sortOrder,
+       delivery_fee = :deliveryFee
      WHERE id = :id`,
     {
       id: input.id,
       name: input.name?.trim() || current.name,
       active: input.active === undefined ? (current.active ? 1 : 0) : input.active ? 1 : 0,
       sortOrder: input.sortOrder ?? current.sortOrder,
+      deliveryFee: fee,
     },
   );
   return getDeliveryLocation(input.id);

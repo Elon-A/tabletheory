@@ -23,7 +23,7 @@ const inputClass =
 export const Route = createFileRoute("/account")({
   head: () => ({
     meta: [
-      { title: "Your Account — Table Theory" },
+      { title: "Your Account | Table Theory" },
       {
         name: "description",
         content: "Sign in or create your Table Theory account to manage orders and delivery details.",
@@ -235,7 +235,7 @@ function AccountPage() {
                   <div className="mt-4 inline-flex items-center gap-2 rounded-full ring-1 ring-hairline bg-surface px-3.5 py-1.5 text-xs font-medium">
                     <span className="size-1.5 rounded-full bg-emerald-500" />
                     {customer.orderCount === 1
-                      ? "You've ordered once — welcome back"
+                      ? "You've ordered once. Welcome back"
                       : `You've ordered ${customer.orderCount} times`}
                   </div>
                 )}
@@ -331,7 +331,7 @@ function AccountPage() {
                 </p>
                 {!customer.hasPassword && (
                   <p className="text-xs text-muted-foreground">
-                    Optional — lets you also sign in with phone/email if you prefer not to use Google
+                    Optional. Lets you also sign in with phone/email if you prefer not to use Google
                     every time.
                   </p>
                 )}

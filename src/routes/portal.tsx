@@ -8,7 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 export const Route = createFileRoute("/portal")({
   head: () => ({
     meta: [
-      { title: "Team Portal — Table Theory" },
+      { title: "Team Portal | Table Theory" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

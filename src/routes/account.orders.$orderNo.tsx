@@ -144,7 +144,7 @@ function TrackOrderPage() {
               )}
               {!order.riderName && order.status === "confirmed" && (
                 <p className="text-muted-foreground text-xs">
-                  Kitchen is preparing — a rider will be assigned shortly.
+                  Kitchen is preparing. A rider will be assigned shortly.
                 </p>
               )}
             </div>

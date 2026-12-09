@@ -41,8 +41,7 @@ type TabId = "store" | "payments" | "signin" | "alerts";
 
 function AdminSettings() {
   const { user } = adminRoute.useRouteContext();
-  const canNotify = user.permissions.configureNotifications;
-  const isAdmin = user.permissions.isAdmin;
+  const isAdmin = Boolean(user.permissions?.isAdmin || user.role === "admin");
   const [form, setForm] = useState<
     (AppSettings & { whatsappApiTokenConfigured?: boolean; senderApiTokenConfigured?: boolean }) | null
   >(null);
@@ -115,9 +114,10 @@ function AdminSettings() {
       list.push({ id: "payments", label: "Payments", icon: CreditCard });
       list.push({ id: "signin", label: "Sign-in", icon: KeyRound });
     }
-    if (canNotify) list.push({ id: "alerts", label: "Alerts", icon: Bell });
+    // Always surface email / Sender.net config for admin-desk users
+    list.push({ id: "alerts", label: "Email & alerts", icon: Bell });
     return list;
-  }, [canNotify, isAdmin]);
+  }, [isAdmin]);
 
   const notifPages = Math.max(1, Math.ceil(notifs.length / NOTIF_PAGE_SIZE));
   const pageNotifs = useMemo(() => {
@@ -744,7 +744,7 @@ function AdminSettings() {
           </div>
         )}
 
-        {tab === "alerts" && canNotify && (
+        {tab === "alerts" && (
           <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
             <Panel
               title="Order alerts"
@@ -1189,19 +1189,31 @@ function SecretField({
   onChange: (v: string) => void;
   placeholder: string;
 }) {
+  const MASK = "••••••••••••••••••••••••";
+  const showingMask = configured && !value.trim();
+
   return (
     <div>
       <label className={labelClass}>{label}</label>
       <input
         type="password"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={configured ? "Saved — paste a new secret to replace" : placeholder}
+        value={showingMask ? MASK : value}
+        onFocus={() => {
+          if (showingMask) onChange("");
+        }}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (next === MASK) return;
+          onChange(next);
+        }}
+        placeholder={configured ? "Paste a new token to replace" : placeholder}
         className={inputClass}
         autoComplete="new-password"
       />
       <p className="text-[11px] text-muted-foreground mt-1">
-        {configured ? "Secret on file." : "Required — paste once and Save."}
+        {configured
+          ? "Token saved (hidden). Focus the field and paste a new one to replace it."
+          : "Paste once and Save."}
       </p>
     </div>
   );

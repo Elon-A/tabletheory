@@ -66,6 +66,7 @@ type DeliveryOrderRow = RowDataPacket & {
   unit_price: string | number;
   subtotal: string | number;
   discount_amount: string | number;
+  delivery_fee?: string | number | null;
   total: string | number;
   currency_code: string;
   promo_code: string | null;
@@ -120,6 +121,7 @@ function mapDeliveryOrder(row: DeliveryOrderRow, requireCallForCodNew: boolean):
     unitPrice: Number(row.unit_price),
     subtotal: Number(row.subtotal),
     discountAmount: Number(row.discount_amount),
+    deliveryFee: Number(row.delivery_fee ?? 0),
     total: Number(row.total),
     currencyCode: row.currency_code,
     promoCode: row.promo_code,

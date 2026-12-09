@@ -58,6 +58,7 @@ function AdminPromos() {
   const toggle = async (id: number, active: boolean) => {
     try {
       await togglePromo({ data: { id, active: !active } });
+      toast.success(active ? "Promo deactivated." : "Promo activated.");
       await reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Update failed.");
@@ -148,17 +149,24 @@ function AdminPromos() {
                 {p.expiresAt ? ` · expires ${p.expiresAt}` : ""}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => toggle(p.id, p.active)}
-              className={`text-xs font-medium uppercase tracking-widest px-3 py-1 rounded-full ring-1 ${
-                p.active
-                  ? "ring-emerald-500/40 text-emerald-700 dark:text-emerald-400"
-                  : "ring-hairline text-muted-foreground"
-              }`}
-            >
-              {p.active ? "Active" : "Paused"}
-            </button>
+            <div className="flex flex-col items-end gap-2">
+              <span
+                className={`text-[10px] font-medium uppercase tracking-widest px-2 py-0.5 rounded-full ring-1 ${
+                  p.active
+                    ? "ring-emerald-500/40 text-emerald-700 dark:text-emerald-400"
+                    : "ring-hairline text-muted-foreground"
+                }`}
+              >
+                {p.active ? "Active" : "Inactive"}
+              </span>
+              <button
+                type="button"
+                onClick={() => toggle(p.id, p.active)}
+                className="text-xs font-medium px-3 py-1.5 rounded-full ring-1 ring-hairline hover:bg-accent"
+              >
+                {p.active ? "Deactivate" : "Activate"}
+              </button>
+            </div>
           </div>
         ))}
       </div>

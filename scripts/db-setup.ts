@@ -58,13 +58,13 @@ async function main() {
       (?, ?, ?, 'kitchen', 1)`,
     [
       "Admin",
-      "admin@tabletheory.com",
+      "admin@tabletheory.ug",
       adminHash,
       "Grace Nabwire",
-      "care@tabletheory.com",
+      "care@tabletheory.ug",
       staffHash,
       "Peter Mugisha",
-      "kitchen@tabletheory.com",
+      "kitchen@tabletheory.ug",
       staffHash,
     ],
   );
@@ -231,8 +231,8 @@ async function main() {
 
   await conn.end();
   console.log("Seed complete.");
-  console.log("Admin: admin@tabletheory.com / admin123");
-  console.log("Staff: care@tabletheory.com / staff123");
+  console.log("Admin: admin@tabletheory.ug / admin123");
+  console.log("Staff: care@tabletheory.ug / staff123");
 }
 
 main().catch((err) => {

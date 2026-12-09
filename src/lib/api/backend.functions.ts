@@ -48,7 +48,13 @@ import {
   setCustomerRestrictions,
   updateCustomer,
 } from "../services/customers.server";
-import { listAllMeals, listThisWeekMeals, listUpcomingMeals, upsertMeal } from "../services/meals.server";
+import {
+  listAllMeals,
+  listThisWeekMeals,
+  listUpcomingMeals,
+  softDeleteMeal,
+  upsertMeal,
+} from "../services/meals.server";
 import { saveMealImageFromDataUrl, saveFaviconFromDataUrl } from "../services/uploads.server";
 import { CMS_FIELDS, getCmsMap, upsertCmsContent } from "../services/cms.server";
 import { sanitizeCmsHtml } from "../sanitize-html";
@@ -649,7 +655,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       whatsappApiToken: z.string().max(500).optional(),
       emailMode: z.enum(["webhook", "sender", "log_only"]).optional(),
       emailWebhookUrl: z.string().max(500).optional(),
-      senderApiToken: z.string().max(500).optional(),
+      senderApiToken: z.string().max(4096).optional(),
       emailFrom: z.string().max(200).optional(),
       teamNotifyEmail: z.string().max(200).optional(),
       teamNotifyWhatsapp: z.string().max(40).optional(),
@@ -799,6 +805,13 @@ export const saveMeal = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireManagerOrAdmin();
     return upsertMeal(data);
+  });
+
+export const deleteMeal = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    await requireManagerOrAdmin();
+    return softDeleteMeal(data.id);
   });
 
 export const uploadMealImage = createServerFn({ method: "POST" })
@@ -1305,6 +1318,7 @@ export const saveLocation = createServerFn({ method: "POST" })
       name: z.string().min(2).max(120),
       active: z.boolean().optional(),
       sortOrder: z.number().int().optional(),
+      deliveryFee: z.number().min(0).optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -1315,9 +1329,10 @@ export const saveLocation = createServerFn({ method: "POST" })
         name: data.name,
         active: data.active,
         sortOrder: data.sortOrder,
+        deliveryFee: data.deliveryFee,
       });
     }
-    return createDeliveryLocation(data.name);
+    return createDeliveryLocation(data.name, data.deliveryFee ?? 0);
   });
 
 export const removeLocation = createServerFn({ method: "POST" })

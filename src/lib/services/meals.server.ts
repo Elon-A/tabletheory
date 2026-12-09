@@ -75,7 +75,7 @@ export async function listUpcomingMeals(limit = 7): Promise<PublicMealRecord[]> 
   const today = todayInTimezone(settings.timezone);
   const rows = await queryRows<MealRow>(
     `${MEAL_SELECT}
-     WHERE m.available = 1 AND m.service_date >= :today
+     WHERE m.available = 1 AND m.deleted_at IS NULL AND m.service_date >= :today
      ORDER BY m.service_date ASC
      LIMIT :limit`,
     { today, limit },
@@ -103,6 +103,7 @@ export async function listThisWeekMeals(): Promise<PublicMealRecord[]> {
   const rows = await queryRows<MealRow>(
     `${MEAL_SELECT}
      WHERE m.available = 1
+       AND m.deleted_at IS NULL
        AND m.service_date >= :weekStart
        AND m.service_date <= :weekEnd
      ORDER BY m.service_date ASC`,
@@ -123,15 +124,30 @@ export async function listThisWeekMeals(): Promise<PublicMealRecord[]> {
 export async function listAllMeals(): Promise<MealRecord[]> {
   const settings = await getAppSettings();
   const rows = await queryRows<MealRow>(
-    `${MEAL_SELECT} ORDER BY m.service_date DESC LIMIT 60`,
+    `${MEAL_SELECT}
+     WHERE m.deleted_at IS NULL
+     ORDER BY m.service_date DESC
+     LIMIT 60`,
   );
   return rows.map((row) => mapMeal(row, settings.timezone));
 }
 
 export async function getMealById(id: number): Promise<MealRecord | null> {
   const settings = await getAppSettings();
-  const row = await queryOne<MealRow>(`${MEAL_SELECT} WHERE m.id = :id`, { id });
+  const row = await queryOne<MealRow>(
+    `${MEAL_SELECT} WHERE m.id = :id AND m.deleted_at IS NULL`,
+    { id },
+  );
   return row ? mapMeal(row, settings.timezone) : null;
+}
+
+export async function softDeleteMeal(id: number) {
+  const meal = await getMealById(id);
+  if (!meal) throw new Error("Meal not found.");
+  await execute(`UPDATE meals SET deleted_at = NOW(), available = 0 WHERE id = :id`, {
+    id,
+  });
+  return { ok: true };
 }
 
 export async function upsertMeal(input: {

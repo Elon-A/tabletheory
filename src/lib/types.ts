@@ -104,6 +104,7 @@ export type DeliveryLocationRecord = {
   name: string;
   active: boolean;
   sortOrder: number;
+  deliveryFee: number;
 };
 
 export type MealRecord = {
@@ -151,6 +152,7 @@ export type OrderRecord = {
   unitPrice: number;
   subtotal: number;
   discountAmount: number;
+  deliveryFee: number;
   total: number;
   currencyCode: string;
   promoCode: string | null;

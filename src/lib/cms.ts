@@ -60,7 +60,7 @@ export const CMS_FIELDS: CmsField[] = [
     multiline: false,
     seo: true,
     hint: "Browser tab / Google title. Aim for under ~60 characters.",
-    defaultValue: "Table Theory — The science of taste, the art of service.",
+    defaultValue: "Table Theory | The science of taste, the art of service.",
   },
   {
     key: "home.seo_description",
@@ -70,7 +70,7 @@ export const CMS_FIELDS: CmsField[] = [
     seo: true,
     hint: "Shown in search results. Aim for under ~155 characters.",
     defaultValue:
-      "The science of taste, the art of service. A daily fixed-meal delivery — one dish, prepared with intention, delivered to your door.",
+      "The science of taste, the art of service. A daily fixed-meal delivery: one dish, prepared with intention, delivered to your door.",
   },
   {
     key: "home.brand_slogan",
@@ -133,7 +133,7 @@ export const CMS_FIELDS: CmsField[] = [
     label: "Catering body",
     multiline: true,
     defaultValue:
-      "Tight, considered menus for 10 to 500 guests. The kitchen brings the dish — and finishes it in your room.",
+      "Tight, considered menus for 10 to 500 guests. The kitchen brings the dish and finishes it in your room.",
   },
   {
     key: "home.philosophy_eyebrow",
@@ -155,7 +155,7 @@ export const CMS_FIELDS: CmsField[] = [
     label: "Philosophy body",
     multiline: true,
     defaultValue:
-      "By focusing our entire kitchen on a single dish every day, we achieve a level of precision and freshness that traditional menus cannot match. Quiet, intentional dining — delivered to your door.",
+      "By focusing our entire kitchen on a single dish every day, we achieve a level of precision and freshness that traditional menus cannot match. Quiet, intentional dining, delivered to your door.",
   },
   {
     key: "home.pillar_ritual_title",
@@ -257,7 +257,7 @@ export const CMS_FIELDS: CmsField[] = [
     multiline: false,
     seo: true,
     hint: "Browser tab / Google title.",
-    defaultValue: "Terms of Service — Table Theory",
+    defaultValue: "Terms of Service | Table Theory",
   },
   {
     key: "terms.seo_description",
@@ -299,7 +299,7 @@ export const CMS_FIELDS: CmsField[] = [
     multiline: false,
     seo: true,
     hint: "Browser tab / Google title.",
-    defaultValue: "Privacy Policy — Table Theory",
+    defaultValue: "Privacy Policy | Table Theory",
   },
   {
     key: "privacy.seo_description",
@@ -340,7 +340,7 @@ export const CMS_FIELDS: CmsField[] = [
     label: "SEO title tag",
     multiline: false,
     seo: true,
-    defaultValue: "Outside Catering — Table Theory",
+    defaultValue: "Outside Catering | Table Theory",
   },
   {
     key: "catering.seo_description",
@@ -376,7 +376,7 @@ export const CMS_FIELDS: CmsField[] = [
     label: "SEO title tag",
     multiline: false,
     seo: true,
-    defaultValue: "This Week's Menu — Table Theory",
+    defaultValue: "This Week's Menu | Table Theory",
   },
   {
     key: "menu.seo_description",
@@ -385,7 +385,7 @@ export const CMS_FIELDS: CmsField[] = [
     multiline: true,
     seo: true,
     defaultValue:
-      "See this week's fixed plates from Table Theory — what was served and what's still open to reserve.",
+      "See this week's fixed plates from Table Theory: what was served and what's still open to reserve.",
   },
   {
     key: "menu.title",
@@ -400,7 +400,7 @@ export const CMS_FIELDS: CmsField[] = [
     label: "Intro",
     multiline: true,
     defaultValue:
-      "One plate a day. Browse what the kitchen is cooking this week — past services and plates still open to reserve.",
+      "One plate a day. Browse what the kitchen is cooking this week, including past services and plates still open to reserve.",
   },
 ];
 

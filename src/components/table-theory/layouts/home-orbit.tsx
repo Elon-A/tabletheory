@@ -58,7 +58,7 @@ export function HomeOrbit(props: HomeLayoutProps) {
               />
 
               <p className="text-center text-[11px] text-muted-foreground mt-4 uppercase tracking-widest">
-                Swipe or use arrows — meals through the week
+                Swipe or use arrows for meals through the week
               </p>
               <p className="text-center text-sm text-muted-foreground mt-3">
                 {(t("home.order_cutoff_message") || "Order by {{time}} for today's plate").replace(
@@ -78,7 +78,7 @@ export function HomeOrbit(props: HomeLayoutProps) {
                     onClick={() => onOrder(active.id)}
                     className="px-4 py-2.5 sm:px-6 sm:py-3 bg-primary text-primary-foreground rounded-full text-xs sm:text-sm font-medium hover:opacity-90 transition-opacity"
                   >
-                    Reserve {active.dayLabel.split(" · ").pop()} — {moneyLabel(active.price, settings)}
+                    Reserve {active.dayLabel.split(" · ").pop()} · {moneyLabel(active.price, settings)}
                   </button>
                 ) : (
                   <button

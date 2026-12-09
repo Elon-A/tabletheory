@@ -109,7 +109,7 @@ export function HomeStage(props: HomeLayoutProps) {
                   onClick={() => onOrder(active.id)}
                   className="px-7 py-3.5 rounded-full bg-white text-foreground text-sm font-medium hover:bg-white/90 transition-colors"
                 >
-                  Reserve — {moneyLabel(active.price, settings)}
+                  Reserve · {moneyLabel(active.price, settings)}
                 </button>
               ) : (
                 <button

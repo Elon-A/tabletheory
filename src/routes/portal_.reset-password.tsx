@@ -11,7 +11,7 @@ export const Route = createFileRoute("/portal_/reset-password")({
   }),
   head: () => ({
     meta: [
-      { title: "Reset password — Team Portal" },
+      { title: "Reset password | Team Portal" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
