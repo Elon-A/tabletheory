@@ -137,19 +137,20 @@ async function deliverViaSender(
 ): Promise<DeliverResult> {
   const token = normalizeBearerToken(settings.senderApiToken || "");
   if (!token) {
-    return { status: "skipped", error: "Sender.net API token not configured." };
+    return { status: "failed", error: "Sender.net API token not configured." };
   }
   if (token.length < 20) {
     return {
       status: "failed",
-      error: "Sender.net API token looks too short. Paste the full token from Account → API access tokens.",
+      error:
+        "Sender.net API token looks too short. Paste the full token from Account → API access tokens.",
     };
   }
 
   const fromEmail = (settings.emailFrom || "").trim();
   if (!fromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail)) {
     return {
-      status: "skipped",
+      status: "failed",
       error: "Set a valid From email on a domain verified in Sender.net.",
     };
   }
@@ -233,22 +234,20 @@ async function deliverEmailTransport(
 ): Promise<DeliverResult> {
   if (settings.emailMode === "log_only") {
     console.info("[email:log_only]", { to: recipient, subject, body });
-    return { status: "skipped", error: "log_only mode" };
+    return { status: "skipped", error: "Email mode is log_only (dry run)." };
   }
 
   const hasSenderToken = Boolean(normalizeBearerToken(settings.senderApiToken || ""));
-  // Prefer Sender.net when selected, or when a token exists and webhook URL is empty
-  if (
-    settings.emailMode === "sender" ||
-    (hasSenderToken && !settings.emailWebhookUrl?.trim())
-  ) {
+  // Always use Sender.net when mode is sender, or when a token is saved
+  if (settings.emailMode === "sender" || hasSenderToken) {
     return deliverViaSender(settings, recipient, subject, body);
   }
 
-  if (!settings.emailWebhookUrl) {
+  if (!settings.emailWebhookUrl?.trim()) {
     return {
-      status: "skipped",
-      error: "Email webhook URL not configured (or switch Email mode to Sender.net).",
+      status: "failed",
+      error:
+        "No email transport ready. Set Email mode to Sender.net (API) and paste your API token, then Save.",
     };
   }
   try {
@@ -317,7 +316,7 @@ async function queueAndSend(input: {
   deliver: () => Promise<DeliverResult>;
 }): Promise<DeliverResult> {
   if (!input.recipient.trim()) {
-    return { status: "skipped", error: "Empty recipient." };
+    return { status: "failed", error: "Empty recipient." };
   }
   const insert = await execute(
     `INSERT INTO notifications (channel, recipient, subject, body, related_order_no, status)
@@ -330,15 +329,28 @@ async function queueAndSend(input: {
       orderNo: input.orderNo ?? null,
     },
   );
-  const result = await input.deliver();
+  const id = Number(insert.insertId);
+  let result: DeliverResult;
+  try {
+    result = await input.deliver();
+  } catch (e) {
+    result = {
+      status: "failed",
+      error: e instanceof Error ? e.message : "Delivery threw an unexpected error.",
+    };
+  }
+  // Avoid duplicate named placeholders (:status twice) — mysql2 execute() breaks on that.
+  const sentAtSql = result.status === "sent" ? "NOW()" : "NULL";
   await execute(
-    `UPDATE notifications SET status = :status, error_message = :error,
-      sent_at = CASE WHEN :status = 'sent' THEN NOW() ELSE NULL END
+    `UPDATE notifications
+     SET status = :statusVal,
+         error_message = :errorMessage,
+         sent_at = ${sentAtSql}
      WHERE id = :id`,
     {
-      id: insert.insertId,
-      status: result.status,
-      error: result.error,
+      id,
+      statusVal: result.status,
+      errorMessage: result.error,
     },
   );
   return result;
