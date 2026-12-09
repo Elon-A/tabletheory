@@ -36,8 +36,13 @@ export type AppSettings = {
   whatsappMode: "webhook" | "log_only";
   whatsappWebhookUrl: string;
   whatsappApiToken: string;
-  emailMode: "webhook" | "log_only";
+  /** webhook = custom URL · sender = Sender.net API · log_only = dry run */
+  emailMode: "webhook" | "sender" | "log_only";
   emailWebhookUrl: string;
+  /** Sender.net API access token (Bearer). Never expose on the storefront. */
+  senderApiToken: string;
+  /** True when a Sender.net token is stored (admin DTO only). */
+  senderApiTokenConfigured?: boolean;
   emailFrom: string;
   teamNotifyEmail: string;
   teamNotifyWhatsapp: string;

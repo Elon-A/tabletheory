@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import { SiteNav } from "@/components/table-theory/site-nav";
 import { moneyLabel } from "@/lib/meal-adapter";
 import { formatCutoffLabel } from "@/lib/datetime";
@@ -45,10 +46,11 @@ export function HomeLedger(props: HomeLayoutProps) {
             </button>
 
             <div className="order-2 lg:order-none flex flex-col justify-center animate-fade-up lg:pl-4">
-              <p className="font-display text-2xl md:text-3xl font-semibold tracking-tight">
-                {settings.siteName}
+              <BrandLockup siteName={settings.siteName} link={false} size="lg" />
+              <p className="mt-3 font-display text-base md:text-lg text-muted-foreground italic tracking-tight text-balance max-w-[28ch]">
+                {t("home.brand_slogan")}
               </p>
-              <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.22em] text-muted-foreground">
+              <p className="mt-5 text-[11px] font-medium uppercase tracking-[0.22em] text-muted-foreground">
                 {t("home.service_eyebrow")}
               </p>
               <h1 className="mt-6 font-display text-3xl md:text-4xl xl:text-[2.75rem] font-medium tracking-tight text-balance leading-[1.08] max-w-[16ch]">

@@ -40,6 +40,8 @@ export function toPublicSettings(settings: AppSettings): AppSettings {
     whatsappApiToken: "",
     whatsappWebhookUrl: "",
     emailWebhookUrl: "",
+    senderApiToken: "",
+    senderApiTokenConfigured: false,
     teamNotifyEmail: "",
     teamNotifyWhatsapp: "",
     whatsappTemplateCustomer: "",
@@ -66,11 +68,14 @@ export function toPublicSettings(settings: AppSettings): AppSettings {
 /** Admin DTO: never echo stored secrets; expose configured flags instead. */
 export function toAdminSettings(settings: AppSettings): AppSettings & {
   whatsappApiTokenConfigured: boolean;
+  senderApiTokenConfigured: boolean;
 } {
   return {
     ...settings,
     whatsappApiToken: "",
+    senderApiToken: "",
     whatsappApiTokenConfigured: Boolean(settings.whatsappApiToken?.trim()),
+    senderApiTokenConfigured: Boolean(settings.senderApiToken?.trim()),
   };
 }
 

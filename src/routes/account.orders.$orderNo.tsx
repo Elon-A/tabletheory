@@ -8,6 +8,7 @@ import {
 import type { DeliveryOrderRecord } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
 import { OrderTrackerMap } from "@/components/table-theory/order-tracker-map";
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import { ThemeToggle } from "@/components/table-theory/theme-toggle";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
@@ -65,9 +66,7 @@ function TrackOrderPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="px-6 py-5 border-b border-hairline flex items-center justify-between">
-        <Link to="/" className="font-display font-semibold tracking-tight text-lg">
-          Table Theory
-        </Link>
+        <BrandLockup />
         <div className="flex items-center gap-3">
           <ThemeToggle />
           <Link

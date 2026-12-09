@@ -117,27 +117,29 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: googleFontsStylesheetUrl(loaderData?.displayFont, loaderData?.bodyFont),
       },
     ];
-    if (favicon) {
-      links.push(
-        { rel: "icon", href: favicon, type: "image/png" },
-        { rel: "apple-touch-icon", href: favicon },
-      );
-    }
+    const iconHref = favicon || "/favicon.png";
+    links.push(
+      { rel: "icon", href: iconHref, type: "image/png" },
+      { rel: "apple-touch-icon", href: iconHref },
+    );
     return {
       meta: [
         { charSet: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1" },
-        { title: "Table Theory — One Plate, Served Daily" },
+        { title: "Table Theory — The science of taste, the art of service." },
         {
           name: "description",
           content:
-            "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+            "The science of taste, the art of service. A daily fixed-meal delivery — one dish, prepared with intention, delivered to your door.",
         },
-        { property: "og:title", content: "Table Theory — One Plate, Served Daily" },
+        {
+          property: "og:title",
+          content: "Table Theory — The science of taste, the art of service.",
+        },
         {
           property: "og:description",
           content:
-            "A fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+            "The science of taste, the art of service. A daily fixed-meal delivery — one dish, prepared with intention, delivered to your door.",
         },
         { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },
@@ -151,10 +153,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+/** Runs before first paint so dark mode doesn't flash light on remount (/#contact, refresh). */
+const COLOR_MODE_BOOT =
+  "(function(){try{var t=localStorage.getItem('tt-theme');var d=t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();";
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: COLOR_MODE_BOOT }} />
         <HeadContent />
       </head>
       <body>

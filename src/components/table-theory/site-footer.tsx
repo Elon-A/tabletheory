@@ -1,3 +1,4 @@
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import { instagramHref, whatsappHref } from "@/lib/social-links";
 
 export function SiteFooter({
@@ -18,10 +19,20 @@ export function SiteFooter({
     <footer className="border-t border-hairline px-6 py-14">
       <div className="max-w-screen-xl mx-auto flex flex-col md:flex-row justify-between items-start gap-10">
         <div className="space-y-3">
-          <span className="font-display font-semibold tracking-tight text-lg">{siteName}</span>
+          <BrandLockup siteName={siteName} link={false} size="md" />
           <p className="text-sm text-muted-foreground max-w-[32ch]">{tagline}</p>
         </div>
-        <div className="grid grid-cols-2 gap-16 sm:gap-24">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-10 sm:gap-16">
+          <FooterCol
+            title="Explore"
+            items={[
+              { label: "This week's menu", href: "/menu" },
+              { label: "Outside catering", href: "/catering" },
+              { label: "Journal", href: "/blog" },
+              { label: "Your account", href: "/account" },
+              { label: "Contact", href: "/#contact" },
+            ]}
+          />
           <FooterCol
             title="Connect"
             items={[
@@ -34,14 +45,19 @@ export function SiteFooter({
             items={[
               { label: "Privacy", href: "/privacy" },
               { label: "Terms", href: "/terms" },
+              { label: "Sitemap", href: "/sitemap" },
               { label: "Team portal", href: "/portal" },
             ]}
           />
         </div>
       </div>
       <div className="max-w-screen-xl mx-auto mt-12 pt-6 border-t border-hairline flex justify-between items-center text-[10px] text-muted-foreground uppercase tracking-widest">
-        <p>© {new Date().getFullYear()} {siteName}</p>
-        <p>Served Daily</p>
+        <p>
+          © {new Date().getFullYear()} {siteName}
+        </p>
+        <p className="hidden sm:block normal-case tracking-normal italic text-xs">
+          The science of taste · the art of service
+        </p>
       </div>
     </footer>
   );

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchMyOrders, getCurrentCustomer } from "@/lib/api/backend.functions";
 import type { DeliveryOrderRecord } from "@/lib/types";
 import { formatMoney, statusLabel } from "@/lib/types";
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import { ThemeToggle } from "@/components/table-theory/theme-toggle";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
@@ -30,9 +31,7 @@ function MyOrdersPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="px-6 py-5 border-b border-hairline flex items-center justify-between">
-        <Link to="/" className="font-display font-semibold tracking-tight text-lg">
-          Table Theory
-        </Link>
+        <BrandLockup />
         <div className="flex items-center gap-3">
           <ThemeToggle />
           <Link to="/account" className="text-xs font-medium text-muted-foreground hover:text-foreground">

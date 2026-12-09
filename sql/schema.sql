@@ -62,6 +62,21 @@ CREATE TABLE customers (
   UNIQUE KEY uq_customers_instagram_id (instagram_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE password_reset_tokens (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  audience ENUM('customer','staff') NOT NULL,
+  subject_id INT UNSIGNED NOT NULL,
+  contact VARCHAR(160) NOT NULL,
+  channel ENUM('email','whatsapp') NOT NULL DEFAULT 'email',
+  token_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_reset_token_hash (token_hash),
+  KEY idx_reset_subject (audience, subject_id),
+  KEY idx_reset_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE meals (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   slug VARCHAR(64) NOT NULL UNIQUE,

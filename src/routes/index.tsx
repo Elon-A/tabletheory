@@ -15,7 +15,7 @@ import {
 } from "@/lib/api/backend.functions";
 import { toUiMeal } from "@/lib/meal-adapter";
 import { cmsDefaults, cmsSeoMeta } from "@/lib/cms";
-import { pageSeoHead } from "@/lib/seo";
+import { pageSeoHead, siteGraphJsonLd } from "@/lib/seo";
 import type { AppSettings } from "@/lib/types";
 import { DEFAULT_LAYOUT, DEFAULT_PALETTE, normalizeStorefrontLayout } from "@/lib/theme";
 import { toast } from "sonner";
@@ -23,12 +23,18 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/")({
   head: ({ loaderData }) => {
     const seo = cmsSeoMeta(loaderData?.cms ?? cmsDefaults(), "home");
+    const settings = loaderData?.settings;
     return pageSeoHead({
       title: seo.title,
       description: seo.description,
       ogTitle: seo.ogTitle,
       ogDescription: seo.ogDescription,
       path: "/",
+      jsonLd: siteGraphJsonLd({
+        siteName: settings?.siteName,
+        description: seo.description,
+        phone: settings?.kitchenPhone || settings?.whatsappPhone,
+      }),
     });
   },
   loader: async () => {
@@ -65,6 +71,7 @@ const FALLBACK_SETTINGS: AppSettings = {
   whatsappApiToken: "",
   emailMode: "webhook",
   emailWebhookUrl: "",
+  senderApiToken: "",
   emailFrom: "orders@tabletheory.com",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",

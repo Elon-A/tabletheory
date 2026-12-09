@@ -29,6 +29,9 @@ export function HomeOrbit(props: HomeLayoutProps) {
         <section className="px-6 pt-12 pb-20">
           <div className="max-w-screen-xl mx-auto flex flex-col items-center">
             <div className="text-center mb-14 animate-fade-up">
+              <p className="font-display text-sm md:text-base text-muted-foreground italic tracking-tight mb-5">
+                {t("home.brand_slogan")}
+              </p>
               <p className="text-xs font-medium uppercase tracking-[0.25em] text-muted-foreground mb-4">
                 {t("home.service_eyebrow")}
               </p>

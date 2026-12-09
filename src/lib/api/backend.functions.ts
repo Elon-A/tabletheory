@@ -348,6 +348,34 @@ export const logoutStaff = createServerFn({ method: "POST" }).handler(async () =
   return { ok: true };
 });
 
+export const requestStaffPasswordReset = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ email: z.string().email().max(160) }))
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("pwd-reset-staff");
+    assertRateLimit(`pwd-reset-staff:${ip}`, 10, 60 * 60_000);
+    assertRateLimit(`pwd-reset-staff:${data.email.toLowerCase()}`, 5, 60 * 60_000);
+    const { requestPasswordReset } = await import("../services/password-reset.server");
+    return requestPasswordReset("staff", data.email);
+  });
+
+export const confirmStaffPasswordReset = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      token: z.string().min(32).max(200),
+      newPassword: z.string().min(8).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("pwd-reset-staff-confirm");
+    assertRateLimit(`pwd-reset-staff-confirm:${ip}`, 20, 60 * 60_000);
+    const { resetPasswordWithToken } = await import("../services/password-reset.server");
+    return resetPasswordWithToken({
+      audience: "staff",
+      token: data.token,
+      newPassword: data.newPassword,
+    });
+  });
+
 export const getCurrentUser = createServerFn({ method: "GET" }).handler(async () => {
   const user = await getAuthUser();
   if (!user) return null;
@@ -486,6 +514,35 @@ export const changeCustomerAccountPassword = createServerFn({ method: "POST" })
     return changeCustomerPassword(user.customerId, data.currentPassword, data.newPassword);
   });
 
+export const requestCustomerPasswordReset = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ identifier: z.string().min(3).max(160) }))
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("pwd-reset-customer");
+    const key = data.identifier.trim().toLowerCase();
+    assertRateLimit(`pwd-reset-customer:${ip}`, 10, 60 * 60_000);
+    assertRateLimit(`pwd-reset-customer:${key}`, 5, 60 * 60_000);
+    const { requestPasswordReset } = await import("../services/password-reset.server");
+    return requestPasswordReset("customer", data.identifier);
+  });
+
+export const confirmCustomerPasswordReset = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      token: z.string().min(32).max(200),
+      newPassword: z.string().min(8).max(100),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const ip = await clientKeyFromServer("pwd-reset-confirm");
+    assertRateLimit(`pwd-reset-confirm:${ip}`, 20, 60 * 60_000);
+    const { resetPasswordWithToken } = await import("../services/password-reset.server");
+    return resetPasswordWithToken({
+      audience: "customer",
+      token: data.token,
+      newPassword: data.newPassword,
+    });
+  });
+
 export const startGoogleLogin = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
@@ -590,8 +647,9 @@ export const saveSettings = createServerFn({ method: "POST" })
       whatsappMode: z.enum(["webhook", "log_only"]).optional(),
       whatsappWebhookUrl: z.string().max(500).optional(),
       whatsappApiToken: z.string().max(500).optional(),
-      emailMode: z.enum(["webhook", "log_only"]).optional(),
+      emailMode: z.enum(["webhook", "sender", "log_only"]).optional(),
       emailWebhookUrl: z.string().max(500).optional(),
+      senderApiToken: z.string().max(500).optional(),
       emailFrom: z.string().max(200).optional(),
       teamNotifyEmail: z.string().max(200).optional(),
       teamNotifyWhatsapp: z.string().max(40).optional(),
@@ -641,6 +699,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       "whatsappApiToken",
       "emailMode",
       "emailWebhookUrl",
+      "senderApiToken",
       "emailFrom",
       "teamNotifyEmail",
       "teamNotifyWhatsapp",

@@ -12,6 +12,7 @@ import {
   saveCustomerAccount,
 } from "@/lib/api/backend.functions";
 import type { DeliveryLocationRecord } from "@/lib/types";
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import { ThemeToggle } from "@/components/table-theory/theme-toggle";
 import { GoogleSignInButton, SocialSignInButton } from "@/components/table-theory/google-sign-in-button";
 import { Toaster } from "@/components/ui/sonner";
@@ -21,7 +22,13 @@ const inputClass =
 
 export const Route = createFileRoute("/account")({
   head: () => ({
-    meta: [{ title: "Your Account — Table Theory" }],
+    meta: [
+      { title: "Your Account — Table Theory" },
+      {
+        name: "description",
+        content: "Sign in or create your Table Theory account to manage orders and delivery details.",
+      },
+    ],
   }),
   component: AccountPage,
 });
@@ -199,9 +206,7 @@ function AccountPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="px-6 py-5 border-b border-hairline flex items-center justify-between">
-        <Link to="/" className="font-display font-semibold tracking-tight text-lg">
-          Table Theory
-        </Link>
+        <BrandLockup />
         <div className="flex items-center gap-3">
           <ThemeToggle />
           <Link
@@ -442,6 +447,14 @@ function AccountPage() {
                       autoComplete="current-password"
                     />
                   </Field>
+                  <div className="flex justify-end -mt-1">
+                    <Link
+                      to="/account/forgot-password"
+                      className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
                   <button
                     type="submit"
                     disabled={busy}

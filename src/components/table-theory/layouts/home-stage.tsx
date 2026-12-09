@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { moneyLabel } from "@/lib/meal-adapter";
 import { formatCutoffLabel } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import { ThemeToggle } from "@/components/table-theory/theme-toggle";
 import { HomeBelowFold, type HomeLayoutProps } from "./home-shared";
 import { useEffect, useState } from "react";
@@ -50,12 +51,7 @@ export function HomeStage(props: HomeLayoutProps) {
 
         <header className="relative z-10 px-6 pt-6 md:pt-8">
           <div className="max-w-screen-xl mx-auto flex items-center justify-between gap-4">
-            <Link
-              to="/"
-              className="font-display text-xl md:text-2xl font-semibold tracking-tight text-white"
-            >
-              {settings.siteName}
-            </Link>
+            <BrandLockup siteName={settings.siteName} size="md" inverted />
             <div className="flex items-center gap-3 md:gap-4">
               <nav className="hidden md:flex gap-6 text-sm font-medium text-white/75">
                 <Link to="/catering" className="hover:text-white transition-colors">
@@ -64,23 +60,24 @@ export function HomeStage(props: HomeLayoutProps) {
                 <Link to="/menu" className="hover:text-white transition-colors">
                   This week
                 </Link>
-                <a href="/#contact" className="hover:text-white transition-colors">
+                <Link to="/" hash="contact" className="hover:text-white transition-colors">
                   Contact
-                </a>
+                </Link>
               </nav>
               <Link
                 to="/account"
-                className="text-xs font-medium text-white/80 hover:text-white transition-colors max-w-[7rem] truncate"
+                aria-label={accountLabel}
+                className="text-xs font-medium text-white/80 hover:text-white transition-colors max-w-[5.5rem] sm:max-w-[7rem] truncate"
               >
                 {accountLabel}
               </Link>
-              <div className="[&_button]:text-white [&_button]:hover:bg-white/10">
+              <div className="[&_button]:text-white [&_button]:hover:bg-white/10 [&_button]:bg-white/10 [&_button]:ring-white/25">
                 <ThemeToggle />
               </div>
               <button
                 type="button"
                 onClick={onReserveNav}
-                className="hidden sm:inline-flex px-4 py-2 rounded-full bg-white text-foreground text-sm font-medium hover:bg-white/90 transition-colors"
+                className="inline-flex px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white text-foreground text-xs sm:text-sm font-medium hover:bg-white/90 transition-colors whitespace-nowrap"
               >
                 Reserve
               </button>
@@ -90,7 +87,10 @@ export function HomeStage(props: HomeLayoutProps) {
 
         <div className="relative z-10 mt-auto px-6 pb-10 md:pb-14 pt-32">
           <div className="max-w-screen-xl mx-auto animate-fade-up">
-            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-white/70">
+            <p className="font-display text-sm md:text-base text-white/80 italic tracking-tight text-balance max-w-[34ch]">
+              {t("home.brand_slogan")}
+            </p>
+            <p className="mt-4 text-[11px] font-medium uppercase tracking-[0.22em] text-white/70">
               {t("home.service_eyebrow")} · {active.dayLabel}
             </p>
             <h1 className="mt-3 font-display text-4xl md:text-5xl lg:text-6xl font-medium tracking-tight text-white text-balance leading-[1.05] max-w-[18ch]">

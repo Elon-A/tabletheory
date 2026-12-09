@@ -63,7 +63,7 @@ export function HomeBelowFold({
               {t("home.philosophy_eyebrow")}
             </p>
             <h2 className="font-display text-3xl md:text-4xl font-medium tracking-tight text-balance leading-tight">
-              {t("home.philosophy_title")}
+              {t("home.philosophy_title") || t("home.brand_slogan")}
             </h2>
             <p className="text-muted-foreground leading-relaxed text-pretty mt-6">
               {t("home.philosophy_body")}

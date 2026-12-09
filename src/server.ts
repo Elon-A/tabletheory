@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleMobileApi } from "./lib/api/mobile-api.server";
+import { handleSeoFiles } from "./lib/seo-files.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -39,6 +40,9 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const seo = handleSeoFiles(request);
+      if (seo) return seo;
+
       const api = await handleMobileApi(request);
       if (api) return api;
 

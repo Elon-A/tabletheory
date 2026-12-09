@@ -60,7 +60,7 @@ export const CMS_FIELDS: CmsField[] = [
     multiline: false,
     seo: true,
     hint: "Browser tab / Google title. Aim for under ~60 characters.",
-    defaultValue: "Table Theory — One Plate, Served Daily",
+    defaultValue: "Table Theory — The science of taste, the art of service.",
   },
   {
     key: "home.seo_description",
@@ -70,7 +70,15 @@ export const CMS_FIELDS: CmsField[] = [
     seo: true,
     hint: "Shown in search results. Aim for under ~155 characters.",
     defaultValue:
-      "A daily fixed-meal delivery experience. One dish, prepared with intention, delivered to your door.",
+      "The science of taste, the art of service. A daily fixed-meal delivery — one dish, prepared with intention, delivered to your door.",
+  },
+  {
+    key: "home.brand_slogan",
+    group: "home",
+    label: "Brand slogan",
+    multiline: false,
+    hint: "Shown under the brand on Ledger/Stage, in the philosophy section, and as the footer tagline fallback.",
+    defaultValue: "The science of taste, the art of service.",
   },
   {
     key: "home.seo_og_title",
@@ -139,7 +147,7 @@ export const CMS_FIELDS: CmsField[] = [
     group: "home",
     label: "Philosophy headline",
     multiline: true,
-    defaultValue: "Choice is a luxury. Quality is a necessity.",
+    defaultValue: "The science of taste, the art of service.",
   },
   {
     key: "home.philosophy_body",
@@ -238,7 +246,8 @@ export const CMS_FIELDS: CmsField[] = [
     group: "home",
     label: "Footer tagline",
     multiline: true,
-    defaultValue: "A fixed-meal delivery experience curated for the intentional diner.",
+    hint: "Defaults to the brand slogan. Override here for a longer footer line if you want.",
+    defaultValue: "The science of taste, the art of service.",
   },
   // Terms
   {

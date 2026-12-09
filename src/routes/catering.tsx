@@ -12,29 +12,21 @@ import { ArrowRight, CalendarDays, Users, Sparkles, ChefHat, ListChecks } from "
 export const Route = createFileRoute("/catering")({
   head: ({ loaderData }) => {
     const seo = cmsSeoMeta(loaderData?.cms ?? cmsDefaults(), "catering");
-    const head = pageSeoHead({
+    return pageSeoHead({
       title: seo.title,
       description: seo.description,
       ogTitle: seo.ogTitle,
       ogDescription: seo.ogDescription,
       path: "/catering",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "Service",
+        serviceType: "Outside Catering",
+        provider: { "@type": "Organization", name: "Table Theory" },
+        areaServed: "Kampala, Uganda",
+        description: seo.description,
+      },
     });
-    return {
-      ...head,
-      scripts: [
-        {
-          type: "application/ld+json",
-          children: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Service",
-            serviceType: "Outside Catering",
-            provider: { "@type": "Organization", name: "Table Theory" },
-            areaServed: "Kampala, Uganda",
-            description: seo.description,
-          }),
-        },
-      ],
-    };
   },
   loader: async () => {
     try {

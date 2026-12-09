@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { PortalShell } from "@/components/portal/portal-shell";
+import { BrandLockup } from "@/components/table-theory/brand-lockup";
 import {
   fetchAdminSettings,
   fetchCmsContent,
@@ -348,7 +349,7 @@ function ThemePanel({
           style={{ background: palette.background, color: palette.foreground }}
         >
           <div className="px-5 py-4 flex items-center justify-between gap-3">
-            <span className="font-display font-semibold tracking-tight">Table Theory</span>
+            <BrandLockup link={false} size="sm" />
             <span
               className="rounded-full px-3 py-1.5 text-[11px] font-medium"
               style={{ background: palette.primary, color: contrastGuess(palette.primary) }}

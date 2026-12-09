@@ -42,6 +42,7 @@ const DEFAULTS: AppSettings = {
   whatsappApiToken: "",
   emailMode: "webhook",
   emailWebhookUrl: "",
+  senderApiToken: "",
   emailFrom: "orders@tabletheory.com",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",
@@ -95,6 +96,11 @@ function flag(map: Record<string, string>, key: string, fallback: boolean) {
   return map[key] === "1";
 }
 
+function normalizeEmailMode(raw: string | undefined): AppSettings["emailMode"] {
+  if (raw === "sender" || raw === "log_only" || raw === "webhook") return raw;
+  return DEFAULTS.emailMode;
+}
+
 export async function getAppSettings(): Promise<AppSettings> {
   const map = await getSettingsMap();
   const settings: AppSettings = {
@@ -125,8 +131,9 @@ export async function getAppSettings(): Promise<AppSettings> {
     whatsappMode: (map.whatsapp_mode as AppSettings["whatsappMode"]) || DEFAULTS.whatsappMode,
     whatsappWebhookUrl: map.whatsapp_webhook_url ?? "",
     whatsappApiToken: map.whatsapp_api_token ?? "",
-    emailMode: (map.email_mode as AppSettings["emailMode"]) || DEFAULTS.emailMode,
+    emailMode: normalizeEmailMode(map.email_mode),
     emailWebhookUrl: map.email_webhook_url ?? "",
+    senderApiToken: map.sender_api_token ?? "",
     emailFrom: map.email_from ?? DEFAULTS.emailFrom,
     teamNotifyEmail: map.team_notify_email ?? "",
     teamNotifyWhatsapp: map.team_notify_whatsapp ?? "",
@@ -244,8 +251,10 @@ export type SettingsPatch = Partial<{
   whatsappMode: "webhook" | "log_only";
   whatsappWebhookUrl: string;
   whatsappApiToken: string;
-  emailMode: "webhook" | "log_only";
+  emailMode: "webhook" | "sender" | "log_only";
   emailWebhookUrl: string;
+  /** Set only when updating; empty leaves existing token unchanged */
+  senderApiToken: string;
   emailFrom: string;
   teamNotifyEmail: string;
   teamNotifyWhatsapp: string;
@@ -342,6 +351,9 @@ export async function updateAppSettings(patch: SettingsPatch) {
       assertSafeWebhookUrl(url, "Email webhook");
     }
     pairs.push(["email_webhook_url", url]);
+  }
+  if (patch.senderApiToken !== undefined && patch.senderApiToken.trim()) {
+    pairs.push(["sender_api_token", patch.senderApiToken.trim()]);
   }
   if (patch.emailFrom !== undefined) pairs.push(["email_from", patch.emailFrom]);
   if (patch.teamNotifyEmail !== undefined)

@@ -527,6 +527,44 @@ async function main() {
   }
   console.log("OK: storefront theme defaults");
 
+  await conn.query(
+    `INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_key = setting_key`,
+    ["sender_api_token", ""],
+  );
+  console.log("OK: sender_api_token default");
+
+  await tryQuery(
+    conn,
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      audience ENUM('customer','staff') NOT NULL,
+      subject_id INT UNSIGNED NOT NULL,
+      contact VARCHAR(160) NOT NULL,
+      channel ENUM('email','whatsapp') NOT NULL DEFAULT 'email',
+      token_hash CHAR(64) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_reset_token_hash (token_hash),
+      KEY idx_reset_subject (audience, subject_id),
+      KEY idx_reset_expires (expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    "password_reset_tokens",
+  );
+  await tryQuery(
+    conn,
+    `ALTER TABLE password_reset_tokens
+     ADD COLUMN channel ENUM('email','whatsapp') NOT NULL DEFAULT 'email'`,
+    "password_reset_tokens.channel",
+  );
+  await tryQuery(
+    conn,
+    `ALTER TABLE password_reset_tokens
+     CHANGE COLUMN email contact VARCHAR(160) NOT NULL`,
+    "password_reset_tokens.contact",
+  );
+
   await conn.end();
   console.log("Migration complete.");
 }

@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/table-theory/site-nav";
 import { OrderSheet } from "@/components/table-theory/order-sheet";
 import { getPost, posts } from "@/lib/posts";
+import { absoluteUrl, pageSeoHead } from "@/lib/seo";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 
@@ -15,30 +16,24 @@ export const Route = createFileRoute("/blog/$slug")({
   head: ({ loaderData, params }) => {
     const post = loaderData;
     if (!post) return { meta: [{ title: "Journal — Table Theory" }] };
-    return {
-      meta: [
-        { title: `${post.title} — Table Theory` },
-        { name: "description", content: post.excerpt },
-        { property: "og:title", content: post.title },
-        { property: "og:description", content: post.excerpt },
-        { property: "og:type", content: "article" },
-        { property: "og:url", content: `/blog/${params.slug}` },
-      ],
-      links: [{ rel: "canonical", href: `/blog/${params.slug}` }],
-      scripts: [
-        {
-          type: "application/ld+json",
-          children: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Article",
-            headline: post.title,
-            description: post.excerpt,
-            datePublished: post.date,
-            author: { "@type": "Organization", name: "Table Theory" },
-          }),
-        },
-      ],
-    };
+    const path = `/blog/${params.slug}`;
+    return pageSeoHead({
+      title: `${post.title} — Table Theory`,
+      description: post.excerpt,
+      ogTitle: post.title,
+      ogDescription: post.excerpt,
+      path,
+      ogType: "article",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        headline: post.title,
+        description: post.excerpt,
+        datePublished: post.date,
+        author: { "@type": "Organization", name: "Table Theory" },
+        mainEntityOfPage: absoluteUrl(path),
+      },
+    });
   },
   component: PostPage,
   notFoundComponent: () => (

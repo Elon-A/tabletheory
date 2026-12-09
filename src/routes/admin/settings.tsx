@@ -43,9 +43,9 @@ function AdminSettings() {
   const { user } = adminRoute.useRouteContext();
   const canNotify = user.permissions.configureNotifications;
   const isAdmin = user.permissions.isAdmin;
-  const [form, setForm] = useState<(AppSettings & { whatsappApiTokenConfigured?: boolean }) | null>(
-    null,
-  );
+  const [form, setForm] = useState<
+    (AppSettings & { whatsappApiTokenConfigured?: boolean; senderApiTokenConfigured?: boolean }) | null
+  >(null);
   const [tab, setTab] = useState<TabId>("store");
   const [busy, setBusy] = useState(false);
   const [notifs, setNotifs] = useState<NotificationRecord[]>([]);
@@ -56,6 +56,7 @@ function AdminSettings() {
   const [googleSecretInput, setGoogleSecretInput] = useState("");
   const [metaSecretInput, setMetaSecretInput] = useState("");
   const [whatsappTokenInput, setWhatsappTokenInput] = useState("");
+  const [senderTokenInput, setSenderTokenInput] = useState("");
   const faviconInputRef = useRef<HTMLInputElement>(null);
   const [faviconCropSrc, setFaviconCropSrc] = useState<string | null>(null);
   const [faviconCropOpen, setFaviconCropOpen] = useState(false);
@@ -747,7 +748,7 @@ function AdminSettings() {
           <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
             <Panel
               title="Order alerts"
-              subtitle="WhatsApp / email webhooks when a plate is reserved."
+              subtitle="WhatsApp and email (Sender.net or webhook) when a plate is reserved."
               busy={busy}
               onSave={() =>
                 void persist(
@@ -765,6 +766,9 @@ function AdminSettings() {
                       : {}),
                     emailMode: form.emailMode,
                     emailWebhookUrl: form.emailWebhookUrl,
+                    ...(senderTokenInput.trim()
+                      ? { senderApiToken: senderTokenInput.trim() }
+                      : {}),
                     emailFrom: form.emailFrom,
                     teamNotifyEmail: form.teamNotifyEmail,
                     teamNotifyWhatsapp: form.teamNotifyWhatsapp,
@@ -774,7 +778,10 @@ function AdminSettings() {
                     emailTemplateBody: form.emailTemplateBody,
                   },
                   "Alerts",
-                ).then(() => setWhatsappTokenInput(""))
+                ).then(() => {
+                  setWhatsappTokenInput("");
+                  setSenderTokenInput("");
+                })
               }
             >
               <div className="grid sm:grid-cols-2 gap-2">
@@ -816,13 +823,25 @@ function AdminSettings() {
                   onChange={(v) =>
                     setForm({ ...form, whatsappMode: v as "webhook" | "log_only" })
                   }
+                  options={[
+                    { value: "webhook", label: "Webhook (live)" },
+                    { value: "log_only", label: "Log only" },
+                  ]}
                 />
                 <SelectField
                   label="Email mode"
                   value={form.emailMode}
                   onChange={(v) =>
-                    setForm({ ...form, emailMode: v as "webhook" | "log_only" })
+                    setForm({
+                      ...form,
+                      emailMode: v as "webhook" | "sender" | "log_only",
+                    })
                   }
+                  options={[
+                    { value: "sender", label: "Sender.net (API)" },
+                    { value: "webhook", label: "Custom webhook" },
+                    { value: "log_only", label: "Log only" },
+                  ]}
                 />
               </div>
               <Field
@@ -832,22 +851,49 @@ function AdminSettings() {
                 placeholder="https://…"
               />
               <SecretField
+                label="WhatsApp API token"
                 configured={Boolean(form.whatsappApiTokenConfigured)}
                 value={whatsappTokenInput}
                 onChange={setWhatsappTokenInput}
                 placeholder="Leave blank to keep existing token"
               />
-              <Field
-                label="Email webhook"
-                value={form.emailWebhookUrl}
-                onChange={(v) => setForm({ ...form, emailWebhookUrl: v })}
-                placeholder="https://…"
-              />
+
+              <div className="rounded-xl bg-surface ring-1 ring-hairline p-4 space-y-3">
+                <div>
+                  <p className="text-sm font-medium">Sender.net</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Set Email mode to Sender.net, paste your API access token from Sender → Account
+                    settings → API access tokens, and use a From address on a verified domain.
+                  </p>
+                </div>
+                <SecretField
+                  label="Sender.net API token"
+                  configured={Boolean(form.senderApiTokenConfigured)}
+                  value={senderTokenInput}
+                  onChange={setSenderTokenInput}
+                  placeholder="Paste Bearer API token"
+                />
+                {form.emailMode === "sender" && !form.senderApiTokenConfigured && !senderTokenInput.trim() && (
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                    Token required before emails will send.
+                  </p>
+                )}
+              </div>
+
+              {form.emailMode === "webhook" && (
+                <Field
+                  label="Email webhook"
+                  value={form.emailWebhookUrl}
+                  onChange={(v) => setForm({ ...form, emailWebhookUrl: v })}
+                  placeholder="https://…"
+                />
+              )}
               <div className="grid sm:grid-cols-2 gap-3">
                 <Field
                   label="From email"
                   value={form.emailFrom}
                   onChange={(v) => setForm({ ...form, emailFrom: v })}
+                  placeholder="orders@yourdomain.com"
                 />
                 <Field
                   label="Team email"
@@ -1131,11 +1177,13 @@ function RedirectRow({ uri, onCopy }: { uri: string; onCopy: () => void }) {
 }
 
 function SecretField({
+  label = "Secret",
   configured,
   value,
   onChange,
   placeholder,
 }: {
+  label?: string;
   configured: boolean;
   value: string;
   onChange: (v: string) => void;
@@ -1143,7 +1191,7 @@ function SecretField({
 }) {
   return (
     <div>
-      <label className={labelClass}>Secret</label>
+      <label className={labelClass}>{label}</label>
       <input
         type="password"
         value={value}
@@ -1227,17 +1275,25 @@ function SelectField({
   label,
   value,
   onChange,
+  options = [
+    { value: "webhook", label: "Webhook (live)" },
+    { value: "log_only", label: "Log only" },
+  ],
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  options?: { value: string; label: string }[];
 }) {
   return (
     <div>
       <label className={labelClass}>{label}</label>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
-        <option value="webhook">Webhook (live)</option>
-        <option value="log_only">Log only</option>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
       </select>
     </div>
   );

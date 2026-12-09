@@ -79,6 +79,7 @@ const defaultSettings: AppSettings = {
   whatsappApiToken: "",
   emailMode: "webhook",
   emailWebhookUrl: "",
+  senderApiToken: "",
   emailFrom: "orders@tabletheory.com",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",

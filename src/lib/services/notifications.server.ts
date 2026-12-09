@@ -36,16 +36,19 @@ function renderTemplate(template: string, vars: Record<string, string>) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? "");
 }
 
-async function deliverWhatsapp(settings: AppSettings, recipient: string, body: string) {
-  if (!settings.notifyWhatsappEnabled) {
-    return { status: "skipped" as const, error: "WhatsApp notifications disabled." };
+async function deliverWhatsappTransport(
+  settings: AppSettings,
+  recipient: string,
+  body: string,
+) {
+  if (settings.whatsappMode === "log_only") {
+    console.info("[whatsapp:log_only]", { to: recipient, body });
+    return { status: "skipped" as const, error: "log_only mode" };
   }
-  if (settings.whatsappMode === "log_only" || !settings.whatsappWebhookUrl) {
+  if (!settings.whatsappWebhookUrl) {
     return {
       status: "skipped" as const,
-      error: settings.whatsappWebhookUrl
-        ? "log_only mode"
-        : "WhatsApp webhook URL not configured.",
+      error: "WhatsApp webhook URL not configured.",
     };
   }
   try {
@@ -74,19 +77,101 @@ async function deliverWhatsapp(settings: AppSettings, recipient: string, body: s
   }
 }
 
-async function deliverEmail(
+async function deliverWhatsapp(settings: AppSettings, recipient: string, body: string) {
+  if (!settings.notifyWhatsappEnabled) {
+    return { status: "skipped" as const, error: "WhatsApp notifications disabled." };
+  }
+  return deliverWhatsappTransport(settings, recipient, body);
+}
+
+/** System WhatsApp (password reset, etc.) — needs webhook configured; ignores order-alert toggle. */
+export async function sendSystemWhatsapp(input: { recipient: string; body: string }) {
+  const settings = await getAppSettings();
+  return deliverWhatsappTransport(settings, input.recipient, input.body);
+}
+
+function escapeHtml(s: string) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function deliverViaSender(
   settings: AppSettings,
   recipient: string,
   subject: string,
   body: string,
 ) {
-  if (!settings.notifyEmailEnabled) {
-    return { status: "skipped" as const, error: "Email notifications disabled." };
+  const token = settings.senderApiToken?.trim();
+  if (!token) {
+    return { status: "skipped" as const, error: "Sender.net API token not configured." };
   }
-  if (settings.emailMode === "log_only" || !settings.emailWebhookUrl) {
+  const fromEmail = (settings.emailFrom || "").trim();
+  if (!fromEmail || !fromEmail.includes("@")) {
     return {
       status: "skipped" as const,
-      error: settings.emailWebhookUrl ? "log_only mode" : "Email webhook URL not configured.",
+      error: "From email must be set (verified domain in Sender.net).",
+    };
+  }
+  try {
+    const res = await fetch("https://api.sender.net/v2/message/send", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        from: {
+          email: fromEmail,
+          name: settings.siteName || "Table Theory",
+        },
+        to: { email: recipient.trim() },
+        subject,
+        text: body,
+        html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap">${escapeHtml(body)}</div>`,
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      let detail = `Sender.net HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { message?: string; error?: string };
+        detail = data.message || data.error || detail;
+      } catch {
+        /* ignore body parse */
+      }
+      return { status: "failed" as const, error: detail };
+    }
+    return { status: "sent" as const, error: null };
+  } catch (e) {
+    return {
+      status: "failed" as const,
+      error: e instanceof Error ? e.message : "Sender.net send failed",
+    };
+  }
+}
+
+async function deliverEmailTransport(
+  settings: AppSettings,
+  recipient: string,
+  subject: string,
+  body: string,
+) {
+  if (settings.emailMode === "log_only") {
+    console.info("[email:log_only]", { to: recipient, subject, body });
+    return { status: "skipped" as const, error: "log_only mode" };
+  }
+  if (settings.emailMode === "sender") {
+    return deliverViaSender(settings, recipient, subject, body);
+  }
+  if (!settings.emailWebhookUrl) {
+    return {
+      status: "skipped" as const,
+      error: "Email webhook URL not configured.",
     };
   }
   try {
@@ -114,6 +199,36 @@ async function deliverEmail(
       error: e instanceof Error ? e.message : "Email send failed",
     };
   }
+}
+
+async function deliverEmail(
+  settings: AppSettings,
+  recipient: string,
+  subject: string,
+  body: string,
+) {
+  if (!settings.notifyEmailEnabled) {
+    return { status: "skipped" as const, error: "Email notifications disabled." };
+  }
+  return deliverEmailTransport(settings, recipient, subject, body);
+}
+
+/**
+ * System mail (password reset, etc.) — uses From = emailFrom and the configured
+ * Sender.net / webhook transport. Does not require "Email channel" order alerts.
+ */
+export async function sendSystemEmail(input: {
+  recipient: string;
+  subject: string;
+  body: string;
+}) {
+  const settings = await getAppSettings();
+  return deliverEmailTransport(
+    settings,
+    input.recipient,
+    input.subject,
+    input.body,
+  );
 }
 
 async function queueAndSend(input: {

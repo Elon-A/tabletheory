@@ -3,27 +3,17 @@ import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/table-theory/site-nav";
 import { OrderSheet } from "@/components/table-theory/order-sheet";
 import { posts } from "@/lib/posts";
+import { pageSeoHead } from "@/lib/seo";
 import { useState } from "react";
 
 export const Route = createFileRoute("/blog/")({
-  head: () => ({
-    meta: [
-      { title: "Journal — Table Theory" },
-      {
-        name: "description",
-        content:
-          "Notes from the kitchen on outside catering, office meal delivery, and the case for a simpler daily plate.",
-      },
-      { property: "og:title", content: "Journal — Table Theory" },
-      {
-        property: "og:description",
-        content:
-          "Notes from the kitchen on outside catering, office meal delivery, and the simpler daily plate.",
-      },
-      { property: "og:url", content: "/blog" },
-    ],
-    links: [{ rel: "canonical", href: "/blog" }],
-  }),
+  head: () =>
+    pageSeoHead({
+      title: "Journal — Table Theory",
+      description:
+        "Notes from the kitchen on outside catering, office meal delivery, and the case for a simpler daily plate.",
+      path: "/blog",
+    }),
   component: BlogIndex,
 });
 
