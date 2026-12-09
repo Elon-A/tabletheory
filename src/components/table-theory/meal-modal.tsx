@@ -19,17 +19,31 @@ export function MealModal({
       <DialogContent
         className="max-w-3xl w-[min(100%,48rem)] max-h-[min(92dvh,900px)] p-0 overflow-hidden bg-card border-hairline gap-0 sm:rounded-xl [&>button]:hidden"
       >
+        {/* Always-visible close bar on small screens (solid strip, top-left X) */}
+        <div className="md:hidden sticky top-0 z-30 flex items-center gap-2 px-2 py-1.5 border-b border-hairline bg-card">
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            aria-label="Close"
+            className="size-11 shrink-0 rounded-full bg-foreground text-background flex items-center justify-center"
+          >
+            <X className="size-5" strokeWidth={2.5} />
+          </button>
+          <p className="text-xs font-medium text-muted-foreground truncate pr-2">Close</p>
+        </div>
+
+        {/* Desktop floating close over the plate image */}
         <button
           type="button"
           onClick={() => onOpenChange(false)}
           aria-label="Close"
-          className="absolute right-3 top-3 z-20 size-10 rounded-full bg-background/95 text-foreground shadow-md ring-1 ring-hairline flex items-center justify-center hover:bg-background transition-colors"
+          className="hidden md:flex absolute left-3 top-3 z-20 size-10 rounded-full bg-card text-foreground shadow-md ring-1 ring-hairline items-center justify-center hover:bg-background transition-colors"
         >
           <X className="size-5" />
         </button>
 
-        <div className="flex max-h-[min(92dvh,900px)] flex-col md:grid md:grid-cols-2 md:items-stretch">
-          <div className="aspect-[4/3] max-h-[38svh] shrink-0 bg-surface md:aspect-auto md:max-h-none md:min-h-full">
+        <div className="flex max-h-[min(calc(92dvh-3.25rem),900px)] md:max-h-[min(92dvh,900px)] flex-col md:grid md:grid-cols-2 md:items-stretch">
+          <div className="aspect-[4/3] max-h-[32svh] shrink-0 bg-surface md:aspect-auto md:max-h-none md:min-h-full relative">
             <img
               src={meal.image}
               alt={meal.title}

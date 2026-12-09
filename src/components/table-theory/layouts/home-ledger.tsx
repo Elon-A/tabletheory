@@ -67,12 +67,12 @@ export function HomeLedger(props: HomeLayoutProps) {
                 )}
               </p>
 
-              <div className="mt-10 flex flex-wrap gap-3">
+              <div className="mt-10 flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-3">
                 {active.orderable !== false ? (
                   <button
                     type="button"
                     onClick={() => onOrder(active.id)}
-                    className="px-7 py-3.5 bg-primary text-primary-foreground rounded-full text-sm font-medium hover:opacity-90 transition-opacity"
+                    className="px-4 py-2.5 sm:px-6 sm:py-3 bg-primary text-primary-foreground rounded-full text-xs sm:text-sm font-medium hover:opacity-90 transition-opacity"
                   >
                     Reserve this plate
                   </button>
@@ -80,7 +80,7 @@ export function HomeLedger(props: HomeLayoutProps) {
                   <button
                     type="button"
                     disabled
-                    className="px-7 py-3.5 rounded-full bg-muted text-muted-foreground text-sm font-medium cursor-not-allowed"
+                    className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-full bg-muted text-muted-foreground text-xs sm:text-sm font-medium cursor-not-allowed"
                   >
                     {active.day === "today" ? "Today’s cut-off passed" : "Not available"}
                   </button>
@@ -88,13 +88,13 @@ export function HomeLedger(props: HomeLayoutProps) {
                 <button
                   type="button"
                   onClick={() => onMealClick(active)}
-                  className="px-7 py-3.5 rounded-full ring-1 ring-hairline text-sm font-medium hover:ring-foreground/20 transition-all"
+                  className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-full ring-1 ring-hairline text-xs sm:text-sm font-medium hover:ring-foreground/20 transition-all"
                 >
                   Ingredients
                 </button>
                 <Link
                   to="/menu"
-                  className="px-7 py-3.5 rounded-full text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-full text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-colors text-center"
                 >
                   Full week
                 </Link>

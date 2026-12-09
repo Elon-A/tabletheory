@@ -37,18 +37,18 @@ export function HomeBelowFold({
               {t("home.catering_body")}
             </p>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full md:w-auto">
             <button
               type="button"
               onClick={onCatering}
-              className="px-7 py-3.5 bg-primary text-primary-foreground rounded-full text-sm font-medium hover:opacity-90 transition-opacity inline-flex items-center gap-2"
+              className="w-full sm:w-auto justify-center px-4 py-2.5 sm:px-6 sm:py-3 bg-primary text-primary-foreground rounded-full text-xs sm:text-sm font-medium hover:opacity-90 transition-opacity inline-flex items-center gap-2"
             >
               Catering enquiry
-              <ArrowRight className="size-4" />
+              <ArrowRight className="size-3.5 sm:size-4" />
             </button>
             <Link
               to="/catering"
-              className="px-7 py-3.5 rounded-full ring-1 ring-hairline text-sm font-medium hover:ring-foreground/20 transition-all"
+              className="w-full sm:w-auto text-center px-4 py-2.5 sm:px-6 sm:py-3 rounded-full ring-1 ring-hairline text-xs sm:text-sm font-medium hover:ring-foreground/20 transition-all"
             >
               Learn more
             </Link>

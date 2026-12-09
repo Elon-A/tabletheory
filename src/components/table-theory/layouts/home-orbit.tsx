@@ -71,12 +71,12 @@ export function HomeOrbit(props: HomeLayoutProps) {
                 </Link>
               </p>
 
-              <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div className="mt-10 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 sm:gap-3 w-full max-w-md sm:max-w-none mx-auto px-1">
                 {active.orderable !== false ? (
                   <button
                     type="button"
                     onClick={() => onOrder(active.id)}
-                    className="px-7 py-3.5 bg-primary text-primary-foreground rounded-full text-sm font-medium hover:opacity-90 transition-opacity"
+                    className="px-4 py-2.5 sm:px-6 sm:py-3 bg-primary text-primary-foreground rounded-full text-xs sm:text-sm font-medium hover:opacity-90 transition-opacity"
                   >
                     Reserve {active.dayLabel.split(" · ").pop()} — {moneyLabel(active.price, settings)}
                   </button>
@@ -84,7 +84,7 @@ export function HomeOrbit(props: HomeLayoutProps) {
                   <button
                     type="button"
                     disabled
-                    className="px-7 py-3.5 rounded-full bg-muted text-muted-foreground text-sm font-medium cursor-not-allowed"
+                    className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-full bg-muted text-muted-foreground text-xs sm:text-sm font-medium cursor-not-allowed"
                   >
                     {active.day === "today" ? "Today’s cut-off passed" : "Not available"}
                   </button>
@@ -92,7 +92,7 @@ export function HomeOrbit(props: HomeLayoutProps) {
                 <button
                   type="button"
                   onClick={() => onMealClick(active)}
-                  className="px-7 py-3.5 rounded-full ring-1 ring-hairline text-sm font-medium hover:ring-foreground/20 transition-all"
+                  className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-full ring-1 ring-hairline text-xs sm:text-sm font-medium hover:ring-foreground/20 transition-all"
                 >
                   View ingredients
                 </button>
