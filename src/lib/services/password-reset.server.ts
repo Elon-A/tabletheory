@@ -198,16 +198,16 @@ export async function requestPasswordReset(audience: ResetAudience, identifierRa
         ``,
         `If you didn’t ask for this, you can ignore this email.`,
         ``,
-        `— ${settings.siteName || "Table Theory"}`,
+        `${settings.siteName || "Table Theory"}`,
       ].join("\n"),
     });
     if (result.status !== "sent") {
       console.error("[password-reset] staff email not sent:", result.error);
-      if (result.error?.includes("not configured") || result.error?.includes("From email")) {
-        throw new Error(
-          "Password reset email could not be sent. Ask an admin to configure email (Sender.net) in Settings → Alerts.",
-        );
-      }
+      throw new Error(
+        result.error?.includes("token") || result.error?.includes("From email")
+          ? "Password reset email could not be sent. Ask an admin to configure email (Sender.net) in Settings → Email & alerts."
+          : `Password reset email failed: ${result.error || "unknown error"}`,
+      );
     }
     return { ok: true as const, message: generic };
   }
@@ -240,16 +240,16 @@ export async function requestPasswordReset(audience: ResetAudience, identifierRa
         ``,
         `If you didn’t ask for this, you can ignore this email.`,
         ``,
-        `— ${settings.siteName || "Table Theory"}`,
+        `${settings.siteName || "Table Theory"}`,
       ].join("\n"),
     });
     if (result.status !== "sent") {
       console.error("[password-reset] customer email not sent:", result.error);
-      if (result.error?.includes("not configured") || result.error?.includes("From email")) {
-        throw new Error(
-          "Password reset email could not be sent. Ask an admin to configure email (Sender.net) in Settings → Alerts.",
-        );
-      }
+      throw new Error(
+        result.error?.includes("token") || result.error?.includes("From email")
+          ? "Password reset email could not be sent. Ask an admin to configure email (Sender.net) in Settings → Email & alerts."
+          : `Password reset email failed: ${result.error || "unknown error"}`,
+      );
     }
     return { ok: true as const, message: generic };
   }

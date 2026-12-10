@@ -922,8 +922,15 @@ function AdminSettings() {
                   label="Team email"
                   value={form.teamNotifyEmail}
                   onChange={(v) => setForm({ ...form, teamNotifyEmail: v })}
+                  placeholder="kitchen@yourdomain.com"
                 />
               </div>
+              {form.notifyTeamEmail && !form.teamNotifyEmail.trim() && (
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  Team email alerts are on, but no Team email address is set. New orders will not
+                  email the kitchen until you add one above.
+                </p>
+              )}
               <Field
                 label="Team WhatsApp"
                 value={form.teamNotifyWhatsapp}

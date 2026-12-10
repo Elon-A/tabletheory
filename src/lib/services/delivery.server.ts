@@ -1,8 +1,29 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { RowDataPacket } from "mysql2";
 import { execute, queryOne, queryRows } from "../db.server";
+import { notifyOrderStatusChange } from "./notifications.server";
 import { getAppSettings } from "./settings.server";
 import type { DeliveryOrderRecord, OrderStatus, PaymentMethod } from "../types";
+
+async function emailCustomerStatus(order: DeliveryOrderRecord | null) {
+  if (!order) return;
+  let email: string | null = null;
+  if (order.customerId) {
+    const cust = await queryOne<RowDataPacket & { email: string | null }>(
+      `SELECT email FROM customers WHERE id = :id LIMIT 1`,
+      { id: order.customerId },
+    );
+    email = cust?.email ?? null;
+  }
+  await notifyOrderStatusChange({
+    orderNo: order.orderNo,
+    customerName: order.customerName,
+    email,
+    mealTitle: order.mealTitle,
+    status: order.status,
+    total: order.total,
+  });
+}
 
 export type { DeliveryOrderRecord };
 
@@ -401,6 +422,7 @@ export async function markOrderPickedUp(orderId: number, actor: { riderId?: numb
     throw new Error("This order is assigned to another rider.");
   }
 
+  const wasAlreadyOut = order.status === "out_for_delivery";
   await execute(
     `UPDATE orders SET
        status = 'out_for_delivery',
@@ -408,7 +430,13 @@ export async function markOrderPickedUp(orderId: number, actor: { riderId?: numb
      WHERE id = :id`,
     { id: orderId },
   );
-  return getDeliveryOrderById(orderId);
+  const updated = await getDeliveryOrderById(orderId);
+  if (!wasAlreadyOut) {
+    void emailCustomerStatus(updated).catch((err) =>
+      console.error("notify pickup email failed", err),
+    );
+  }
+  return updated;
 }
 
 export async function updateRiderLocation(
@@ -446,7 +474,11 @@ export async function riderMarkDelivered(orderId: number, riderId: number) {
     `UPDATE orders SET status = 'delivered', delivered_at = NOW() WHERE id = :id`,
     { id: orderId },
   );
-  return getDeliveryOrderById(orderId);
+  const updated = await getDeliveryOrderById(orderId);
+  void emailCustomerStatus(updated).catch((err) =>
+    console.error("notify delivered email failed", err),
+  );
+  return updated;
 }
 
 export async function listRiderBoard(

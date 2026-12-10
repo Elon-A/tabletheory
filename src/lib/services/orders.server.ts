@@ -6,7 +6,7 @@ import { execute, queryOne, queryRows } from "../db.server";
 import { getAppSettings } from "./settings.server";
 import { getMealById } from "./meals.server";
 import { incrementPromoUses, validatePromoForCheckout } from "./promos.server";
-import { notifyNewOrder } from "./notifications.server";
+import { notifyNewOrder, notifyOrderStatusChange } from "./notifications.server";
 import { getDeliveryLocation } from "./locations.server";
 import { createFlutterwaveCheckout, verifyFlutterwaveTransaction } from "./flutterwave.server";
 import { createPesapalCheckout, getPesapalTransactionStatus } from "./pesapal.server";
@@ -261,7 +261,30 @@ export async function updateOrderStatus(
      FROM orders o WHERE o.id = :id`,
     { id },
   );
-  return row ? mapOrder(row, settings.requireCallForCodNew) : null;
+  const updated = row ? mapOrder(row, settings.requireCallForCodNew) : null;
+
+  if (updated && status !== "pending") {
+    void (async () => {
+      let email: string | null = null;
+      if (updated.customerId) {
+        const cust = await queryOne<RowDataPacket & { email: string | null }>(
+          `SELECT email FROM customers WHERE id = :id LIMIT 1`,
+          { id: updated.customerId },
+        );
+        email = cust?.email ?? null;
+      }
+      await notifyOrderStatusChange({
+        orderNo: updated.orderNo,
+        customerName: updated.customerName,
+        email,
+        mealTitle: updated.mealTitle,
+        status: updated.status,
+        total: updated.total,
+      });
+    })().catch((err) => console.error("notifyOrderStatusChange failed", err));
+  }
+
+  return updated;
 }
 
 export async function logOrderCall(input: {
@@ -726,6 +749,7 @@ export async function placeDailyOrder(input: {
     orderNo,
     customerName,
     phone,
+    email: input.email,
     address,
     mealTitle: meal.title,
     payment,

@@ -1,8 +1,22 @@
 import type { RowDataPacket } from "mysql2";
 import { execute, queryRows } from "../db.server";
 import { assertSafeWebhookUrl } from "../security.server";
-import { formatMoney, type AppSettings, type NotificationRecord, type NotifyStatus } from "../types";
+import {
+  formatMoney,
+  type AppSettings,
+  type NotificationRecord,
+  type NotifyStatus,
+  type OrderStatus,
+} from "../types";
 import { getAppSettings } from "./settings.server";
+
+const STATUS_LABEL: Record<OrderStatus, string> = {
+  pending: "received",
+  confirmed: "confirmed",
+  out_for_delivery: "out for delivery",
+  delivered: "delivered",
+  cancelled: "cancelled",
+};
 
 type NotifRow = RowDataPacket & {
   id: number;
@@ -290,21 +304,26 @@ async function deliverEmail(
 }
 
 /**
- * System mail (password reset, etc.) — uses From = emailFrom and the configured
- * Sender.net / webhook transport. Does not require "Email channel" order alerts.
+ * System / transactional mail (password reset, order confirmations, status updates).
+ * Uses Sender.net / webhook transport and is logged in the notifications table.
+ * Does not require the "Email channel" order-alert toggle.
  */
 export async function sendSystemEmail(input: {
   recipient: string;
   subject: string;
   body: string;
+  orderNo?: string | null;
 }) {
   const settings = await getAppSettings();
-  return deliverEmailTransport(
-    settings,
-    input.recipient,
-    input.subject,
-    input.body,
-  );
+  return queueAndSend({
+    channel: "email",
+    recipient: input.recipient,
+    subject: input.subject,
+    body: input.body,
+    orderNo: input.orderNo ?? null,
+    deliver: () =>
+      deliverEmailTransport(settings, input.recipient, input.subject, input.body),
+  });
 }
 
 async function queueAndSend(input: {
@@ -379,6 +398,34 @@ export async function notifyNewOrder(order: {
     total: formatMoney(order.total, settings),
   };
 
+  const customerEmail = order.email?.trim() || "";
+
+  // Customer confirmation (transactional — does not require team email settings)
+  if (customerEmail.includes("@")) {
+    const subject = `Order ${order.orderNo} received · ${settings.siteName || "Table Theory"}`;
+    const body = [
+      `Hi ${order.customerName || "there"},`,
+      ``,
+      `Thanks for ordering with ${settings.siteName || "Table Theory"}.`,
+      ``,
+      `Order: ${order.orderNo}`,
+      `Meal: ${order.mealTitle}`,
+      `Total: ${vars.total}`,
+      `Payment: ${vars.payment}`,
+      `Delivery: ${order.address}`,
+      ``,
+      `We'll confirm and update you as the kitchen prepares your plate.`,
+      ``,
+      `${settings.siteName || "Table Theory"}`,
+    ].join("\n");
+    await sendSystemEmail({
+      recipient: customerEmail,
+      subject,
+      body,
+      orderNo: order.orderNo,
+    }).catch((err) => console.error("[notifyNewOrder] customer email failed", err));
+  }
+
   if (settings.notifyCustomerWhatsapp) {
     const body = renderTemplate(settings.whatsappTemplateCustomer, vars);
     await queueAndSend({
@@ -401,18 +448,73 @@ export async function notifyNewOrder(order: {
     });
   }
 
-  if (settings.notifyTeamEmail && settings.teamNotifyEmail) {
-    const subject = renderTemplate(settings.emailTemplateSubject, vars);
-    const body = renderTemplate(settings.emailTemplateBody, vars);
-    await queueAndSend({
-      channel: "email",
-      recipient: settings.teamNotifyEmail,
-      subject,
-      body,
-      orderNo: order.orderNo,
-      deliver: () => deliverEmail(settings, settings.teamNotifyEmail, subject, body),
-    });
+  if (settings.notifyTeamEmail) {
+    const teamTo = settings.teamNotifyEmail?.trim();
+    if (!teamTo) {
+      console.warn(
+        "[notifyNewOrder] Team email is enabled but Team email address is empty. Set it in Settings → Email & alerts.",
+      );
+    } else {
+      const subject = renderTemplate(settings.emailTemplateSubject, vars);
+      const body = renderTemplate(settings.emailTemplateBody, vars);
+      await queueAndSend({
+        channel: "email",
+        recipient: teamTo,
+        subject,
+        body,
+        orderNo: order.orderNo,
+        // Team alerts respect the Email channel toggle
+        deliver: () => deliverEmail(settings, teamTo, subject, body),
+      });
+    }
   }
+}
+
+/** Email the customer when kitchen / delivery status moves forward. */
+export async function notifyOrderStatusChange(order: {
+  orderNo: string;
+  customerName: string;
+  email?: string | null;
+  mealTitle: string;
+  status: OrderStatus;
+  total?: number;
+}) {
+  const email = order.email?.trim() || "";
+  if (!email.includes("@")) return;
+  // Skip noisy pending→pending; only meaningful transitions
+  if (order.status === "pending") return;
+
+  const settings = await getAppSettings();
+  const label = STATUS_LABEL[order.status] || order.status.replace(/_/g, " ");
+  const subject = `Order ${order.orderNo} is ${label} · ${settings.siteName || "Table Theory"}`;
+  const lines = [
+    `Hi ${order.customerName || "there"},`,
+    ``,
+    `An update on your ${settings.siteName || "Table Theory"} order ${order.orderNo}:`,
+    ``,
+    `Status: ${label}`,
+    `Meal: ${order.mealTitle}`,
+  ];
+  if (typeof order.total === "number") {
+    lines.push(`Total: ${formatMoney(order.total, settings)}`);
+  }
+  if (order.status === "out_for_delivery") {
+    lines.push(``, `Your plate is on the way.`);
+  } else if (order.status === "delivered") {
+    lines.push(``, `Enjoy your meal. We'd love your feedback when you have a moment.`);
+  } else if (order.status === "cancelled") {
+    lines.push(``, `If this was unexpected, reply or call the kitchen.`);
+  } else if (order.status === "confirmed") {
+    lines.push(``, `The kitchen has confirmed your order and will start preparing it.`);
+  }
+  lines.push(``, `${settings.siteName || "Table Theory"}`);
+
+  await sendSystemEmail({
+    recipient: email,
+    subject,
+    body: lines.join("\n"),
+    orderNo: order.orderNo,
+  }).catch((err) => console.error("[notifyOrderStatusChange] failed", err));
 }
 
 export async function listNotifications(limit = 50): Promise<NotificationRecord[]> {
