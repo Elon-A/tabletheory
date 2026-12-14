@@ -24,7 +24,9 @@ import { Route as StaffIndexRouteImport } from './routes/staff/index'
 import { Route as RiderIndexRouteImport } from './routes/rider/index'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as TrackOrderNoRouteImport } from './routes/track.$orderNo'
 import { Route as StaffSettingsRouteImport } from './routes/staff/settings'
+import { Route as StaffPrepRouteImport } from './routes/staff/prep'
 import { Route as StaffCustomersRouteImport } from './routes/staff/customers'
 import { Route as PortalResetPasswordRouteImport } from './routes/portal_.reset-password'
 import { Route as PortalForgotPasswordRouteImport } from './routes/portal_.forgot-password'
@@ -32,6 +34,9 @@ import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as AdminStaffRouteImport } from './routes/admin/staff'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminPromosRouteImport } from './routes/admin/promos'
+import { Route as AdminPrepRouteImport } from './routes/admin/prep'
+import { Route as AdminPlansRouteImport } from './routes/admin/plans'
+import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
 import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
 import { Route as AdminMealsRouteImport } from './routes/admin/meals'
 import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
@@ -42,6 +47,7 @@ import { Route as AdminCateringRouteImport } from './routes/admin/catering'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
 import { Route as AccountResetPasswordRouteImport } from './routes/account_.reset-password'
 import { Route as AccountForgotPasswordRouteImport } from './routes/account_.forgot-password'
+import { Route as AccountPlansRouteImport } from './routes/account.plans'
 import { Route as AccountOrdersRouteImport } from './routes/account.orders'
 import { Route as AuthInstagramCallbackRouteImport } from './routes/auth.instagram.callback'
 import { Route as AuthGoogleCallbackRouteImport } from './routes/auth.google.callback'
@@ -123,9 +129,19 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const TrackOrderNoRoute = TrackOrderNoRouteImport.update({
+  id: '/track/$orderNo',
+  path: '/track/$orderNo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffSettingsRoute = StaffSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffPrepRoute = StaffPrepRouteImport.update({
+  id: '/prep',
+  path: '/prep',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffCustomersRoute = StaffCustomersRouteImport.update({
@@ -161,6 +177,21 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
 const AdminPromosRoute = AdminPromosRouteImport.update({
   id: '/promos',
   path: '/promos',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPrepRoute = AdminPrepRouteImport.update({
+  id: '/prep',
+  path: '/prep',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPlansRoute = AdminPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminOrdersRoute = AdminOrdersRouteImport.update({
@@ -213,6 +244,11 @@ const AccountForgotPasswordRoute = AccountForgotPasswordRouteImport.update({
   path: '/account/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountPlansRoute = AccountPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => AccountRoute,
+} as any)
 const AccountOrdersRoute = AccountOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
@@ -252,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/staff': typeof StaffRouteWithChildren
   '/terms': typeof TermsRoute
   '/account/orders': typeof AccountOrdersRouteWithChildren
+  '/account/plans': typeof AccountPlansRoute
   '/account/forgot-password': typeof AccountForgotPasswordRoute
   '/account/reset-password': typeof AccountResetPasswordRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
@@ -262,6 +299,9 @@ export interface FileRoutesByFullPath {
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/meals': typeof AdminMealsRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/plans': typeof AdminPlansRoute
+  '/admin/prep': typeof AdminPrepRoute
   '/admin/promos': typeof AdminPromosRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
@@ -269,7 +309,9 @@ export interface FileRoutesByFullPath {
   '/portal/forgot-password': typeof PortalForgotPasswordRoute
   '/portal/reset-password': typeof PortalResetPasswordRoute
   '/staff/customers': typeof StaffCustomersRoute
+  '/staff/prep': typeof StaffPrepRoute
   '/staff/settings': typeof StaffSettingsRoute
+  '/track/$orderNo': typeof TrackOrderNoRoute
   '/admin/': typeof AdminIndexRoute
   '/blog/': typeof BlogIndexRoute
   '/rider/': typeof RiderIndexRoute
@@ -289,6 +331,7 @@ export interface FileRoutesByTo {
   '/sitemap': typeof SitemapRoute
   '/terms': typeof TermsRoute
   '/account/orders': typeof AccountOrdersRouteWithChildren
+  '/account/plans': typeof AccountPlansRoute
   '/account/forgot-password': typeof AccountForgotPasswordRoute
   '/account/reset-password': typeof AccountResetPasswordRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
@@ -299,6 +342,9 @@ export interface FileRoutesByTo {
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/meals': typeof AdminMealsRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/plans': typeof AdminPlansRoute
+  '/admin/prep': typeof AdminPrepRoute
   '/admin/promos': typeof AdminPromosRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
@@ -306,7 +352,9 @@ export interface FileRoutesByTo {
   '/portal/forgot-password': typeof PortalForgotPasswordRoute
   '/portal/reset-password': typeof PortalResetPasswordRoute
   '/staff/customers': typeof StaffCustomersRoute
+  '/staff/prep': typeof StaffPrepRoute
   '/staff/settings': typeof StaffSettingsRoute
+  '/track/$orderNo': typeof TrackOrderNoRoute
   '/admin': typeof AdminIndexRoute
   '/blog': typeof BlogIndexRoute
   '/rider': typeof RiderIndexRoute
@@ -330,6 +378,7 @@ export interface FileRoutesById {
   '/staff': typeof StaffRouteWithChildren
   '/terms': typeof TermsRoute
   '/account/orders': typeof AccountOrdersRouteWithChildren
+  '/account/plans': typeof AccountPlansRoute
   '/account_/forgot-password': typeof AccountForgotPasswordRoute
   '/account_/reset-password': typeof AccountResetPasswordRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
@@ -340,6 +389,9 @@ export interface FileRoutesById {
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/meals': typeof AdminMealsRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/plans': typeof AdminPlansRoute
+  '/admin/prep': typeof AdminPrepRoute
   '/admin/promos': typeof AdminPromosRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/staff': typeof AdminStaffRoute
@@ -347,7 +399,9 @@ export interface FileRoutesById {
   '/portal_/forgot-password': typeof PortalForgotPasswordRoute
   '/portal_/reset-password': typeof PortalResetPasswordRoute
   '/staff/customers': typeof StaffCustomersRoute
+  '/staff/prep': typeof StaffPrepRoute
   '/staff/settings': typeof StaffSettingsRoute
+  '/track/$orderNo': typeof TrackOrderNoRoute
   '/admin/': typeof AdminIndexRoute
   '/blog/': typeof BlogIndexRoute
   '/rider/': typeof RiderIndexRoute
@@ -372,6 +426,7 @@ export interface FileRouteTypes {
     | '/staff'
     | '/terms'
     | '/account/orders'
+    | '/account/plans'
     | '/account/forgot-password'
     | '/account/reset-password'
     | '/admin/analytics'
@@ -382,6 +437,9 @@ export interface FileRouteTypes {
     | '/admin/locations'
     | '/admin/meals'
     | '/admin/orders'
+    | '/admin/payments'
+    | '/admin/plans'
+    | '/admin/prep'
     | '/admin/promos'
     | '/admin/settings'
     | '/admin/staff'
@@ -389,7 +447,9 @@ export interface FileRouteTypes {
     | '/portal/forgot-password'
     | '/portal/reset-password'
     | '/staff/customers'
+    | '/staff/prep'
     | '/staff/settings'
+    | '/track/$orderNo'
     | '/admin/'
     | '/blog/'
     | '/rider/'
@@ -409,6 +469,7 @@ export interface FileRouteTypes {
     | '/sitemap'
     | '/terms'
     | '/account/orders'
+    | '/account/plans'
     | '/account/forgot-password'
     | '/account/reset-password'
     | '/admin/analytics'
@@ -419,6 +480,9 @@ export interface FileRouteTypes {
     | '/admin/locations'
     | '/admin/meals'
     | '/admin/orders'
+    | '/admin/payments'
+    | '/admin/plans'
+    | '/admin/prep'
     | '/admin/promos'
     | '/admin/settings'
     | '/admin/staff'
@@ -426,7 +490,9 @@ export interface FileRouteTypes {
     | '/portal/forgot-password'
     | '/portal/reset-password'
     | '/staff/customers'
+    | '/staff/prep'
     | '/staff/settings'
+    | '/track/$orderNo'
     | '/admin'
     | '/blog'
     | '/rider'
@@ -449,6 +515,7 @@ export interface FileRouteTypes {
     | '/staff'
     | '/terms'
     | '/account/orders'
+    | '/account/plans'
     | '/account_/forgot-password'
     | '/account_/reset-password'
     | '/admin/analytics'
@@ -459,6 +526,9 @@ export interface FileRouteTypes {
     | '/admin/locations'
     | '/admin/meals'
     | '/admin/orders'
+    | '/admin/payments'
+    | '/admin/plans'
+    | '/admin/prep'
     | '/admin/promos'
     | '/admin/settings'
     | '/admin/staff'
@@ -466,7 +536,9 @@ export interface FileRouteTypes {
     | '/portal_/forgot-password'
     | '/portal_/reset-password'
     | '/staff/customers'
+    | '/staff/prep'
     | '/staff/settings'
+    | '/track/$orderNo'
     | '/admin/'
     | '/blog/'
     | '/rider/'
@@ -494,6 +566,7 @@ export interface RootRouteChildren {
   BlogSlugRoute: typeof BlogSlugRoute
   PortalForgotPasswordRoute: typeof PortalForgotPasswordRoute
   PortalResetPasswordRoute: typeof PortalResetPasswordRoute
+  TrackOrderNoRoute: typeof TrackOrderNoRoute
   BlogIndexRoute: typeof BlogIndexRoute
   AuthFacebookCallbackRoute: typeof AuthFacebookCallbackRoute
   AuthGoogleCallbackRoute: typeof AuthGoogleCallbackRoute
@@ -607,11 +680,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/track/$orderNo': {
+      id: '/track/$orderNo'
+      path: '/track/$orderNo'
+      fullPath: '/track/$orderNo'
+      preLoaderRoute: typeof TrackOrderNoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/staff/settings': {
       id: '/staff/settings'
       path: '/settings'
       fullPath: '/staff/settings'
       preLoaderRoute: typeof StaffSettingsRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/staff/prep': {
+      id: '/staff/prep'
+      path: '/prep'
+      fullPath: '/staff/prep'
+      preLoaderRoute: typeof StaffPrepRouteImport
       parentRoute: typeof StaffRoute
     }
     '/staff/customers': {
@@ -661,6 +748,27 @@ declare module '@tanstack/react-router' {
       path: '/promos'
       fullPath: '/admin/promos'
       preLoaderRoute: typeof AdminPromosRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/prep': {
+      id: '/admin/prep'
+      path: '/prep'
+      fullPath: '/admin/prep'
+      preLoaderRoute: typeof AdminPrepRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/plans': {
+      id: '/admin/plans'
+      path: '/plans'
+      fullPath: '/admin/plans'
+      preLoaderRoute: typeof AdminPlansRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/payments': {
+      id: '/admin/payments'
+      path: '/payments'
+      fullPath: '/admin/payments'
+      preLoaderRoute: typeof AdminPaymentsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/orders': {
@@ -733,6 +841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account/plans': {
+      id: '/account/plans'
+      path: '/plans'
+      fullPath: '/account/plans'
+      preLoaderRoute: typeof AccountPlansRouteImport
+      parentRoute: typeof AccountRoute
+    }
     '/account/orders': {
       id: '/account/orders'
       path: '/orders'
@@ -785,10 +900,12 @@ const AccountOrdersRouteWithChildren = AccountOrdersRoute._addFileChildren(
 
 interface AccountRouteChildren {
   AccountOrdersRoute: typeof AccountOrdersRouteWithChildren
+  AccountPlansRoute: typeof AccountPlansRoute
 }
 
 const AccountRouteChildren: AccountRouteChildren = {
   AccountOrdersRoute: AccountOrdersRouteWithChildren,
+  AccountPlansRoute: AccountPlansRoute,
 }
 
 const AccountRouteWithChildren =
@@ -803,6 +920,9 @@ interface AdminRouteChildren {
   AdminLocationsRoute: typeof AdminLocationsRoute
   AdminMealsRoute: typeof AdminMealsRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
+  AdminPaymentsRoute: typeof AdminPaymentsRoute
+  AdminPlansRoute: typeof AdminPlansRoute
+  AdminPrepRoute: typeof AdminPrepRoute
   AdminPromosRoute: typeof AdminPromosRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStaffRoute: typeof AdminStaffRoute
@@ -818,6 +938,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminLocationsRoute: AdminLocationsRoute,
   AdminMealsRoute: AdminMealsRoute,
   AdminOrdersRoute: AdminOrdersRoute,
+  AdminPaymentsRoute: AdminPaymentsRoute,
+  AdminPlansRoute: AdminPlansRoute,
+  AdminPrepRoute: AdminPrepRoute,
   AdminPromosRoute: AdminPromosRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStaffRoute: AdminStaffRoute,
@@ -838,12 +961,14 @@ const RiderRouteWithChildren = RiderRoute._addFileChildren(RiderRouteChildren)
 
 interface StaffRouteChildren {
   StaffCustomersRoute: typeof StaffCustomersRoute
+  StaffPrepRoute: typeof StaffPrepRoute
   StaffSettingsRoute: typeof StaffSettingsRoute
   StaffIndexRoute: typeof StaffIndexRoute
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
   StaffCustomersRoute: StaffCustomersRoute,
+  StaffPrepRoute: StaffPrepRoute,
   StaffSettingsRoute: StaffSettingsRoute,
   StaffIndexRoute: StaffIndexRoute,
 }
@@ -867,6 +992,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogSlugRoute: BlogSlugRoute,
   PortalForgotPasswordRoute: PortalForgotPasswordRoute,
   PortalResetPasswordRoute: PortalResetPasswordRoute,
+  TrackOrderNoRoute: TrackOrderNoRoute,
   BlogIndexRoute: BlogIndexRoute,
   AuthFacebookCallbackRoute: AuthFacebookCallbackRoute,
   AuthGoogleCallbackRoute: AuthGoogleCallbackRoute,

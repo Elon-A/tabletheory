@@ -10,6 +10,8 @@ export type Meal = {
   dateLabel: string;
   serviceDate?: string;
   orderable?: boolean;
+  /** Plates still available when the kitchen set a cap; null/undefined = unlimited. */
+  platesLeft?: number | null;
   title: string;
   shortDescription: string;
   longDescription: string;

@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
+import { fetchReorderDefaults } from "@/lib/api/features.functions";
 
 type Mode = "daily" | "catering";
 
@@ -80,6 +81,9 @@ const defaultSettings: AppSettings = {
   emailMode: "webhook",
   emailWebhookUrl: "",
   senderApiToken: "",
+  notifyTeamTelegram: false,
+  telegramBotToken: "",
+  telegramChatId: "",
   emailFrom: "orders@tabletheory.ug",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",
@@ -127,6 +131,7 @@ export function OrderSheet({
   initialMode = "daily",
   meals = [],
   settings = defaultSettings,
+  reorder = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -134,6 +139,8 @@ export function OrderSheet({
   initialMode?: Mode;
   meals?: Meal[];
   settings?: AppSettings;
+  /** "Order again": prefill quantity, payment, address and notes from the last order. */
+  reorder?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [mealId, setMealId] = useState<string>(initialMealId ?? meals[0]?.id ?? "");
@@ -165,6 +172,7 @@ export function OrderSheet({
         total: number;
         payment: PaymentMethod;
         merchantCode: string;
+        trackUrl: string;
       }
     | { kind: "catering"; orderNo: string; guests: number; eventDate: string }
     | null
@@ -181,7 +189,8 @@ export function OrderSheet({
   }, [mealId, meals, orderableMeals]);
   const mealOrderable = meal?.orderable !== false;
   const codMax = Math.max(1, Math.min(20, settings.codMaxQuantity || 1));
-  const maxQty = payment === "cod" ? codMax : 20;
+  const stockCap = meal?.platesLeft != null ? Math.max(1, meal.platesLeft) : 20;
+  const maxQty = Math.min(payment === "cod" ? codMax : 20, stockCap);
   const selectedLocation =
     locationId === "" ? null : locations.find((l) => l.id === locationId) ?? null;
   const deliveryFee = selectedLocation?.deliveryFee ?? 0;
@@ -238,9 +247,23 @@ export function OrderSheet({
         if (profile.preferredLocationId) setLocationId(profile.preferredLocationId);
         if (profile.addressDetail) setAddressDetail(profile.addressDetail);
         setContactName(profile.name);
+        if (reorder) {
+          void fetchReorderDefaults()
+            .then((last) => {
+              if (!last) return;
+              if (last.locationId) setLocationId(last.locationId);
+              if (last.addressDetail) setAddressDetail(last.addressDetail);
+              if (last.notes) setOrderComment(last.notes);
+              const pay = last.payment === "card" && !settings.onlinePaymentsReady ? "momo" : last.payment;
+              setPayment(pay);
+              setQuantity(Math.max(1, pay === "cod" ? Math.min(last.quantity, codMax) : last.quantity));
+            })
+            .catch(() => undefined);
+        }
       })
       .catch(() => setSignedInName(null));
-  }, [initialMealId, initialMode, open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialMealId, initialMode, open, reorder]);
 
   const flashCodLimit = () => {
     setCodLimitFlash(true);
@@ -269,6 +292,10 @@ export function OrderSheet({
     e.preventDefault();
     e.stopPropagation();
     if (!meal || busy) return;
+    if (meal.platesLeft === 0) {
+      toast.error("Sorry — this plate is sold out. Choose another day.");
+      return;
+    }
     if (meal.orderable === false) {
       toast.error(
         `Today's plate is closed. Orders cut off at ${formatCutoffLabel(settings.orderCutoffTime || "10:00")}.`,
@@ -304,6 +331,12 @@ export function OrderSheet({
         },
       });
       if (result.checkoutUrl) {
+        // Remember the tracking link so the payment-return screen can offer it.
+        try {
+          window.sessionStorage.setItem(`tt-track:${result.orderNo}`, result.trackUrl);
+        } catch {
+          /* storage unavailable */
+        }
         window.location.href = result.checkoutUrl;
         return;
       }
@@ -314,6 +347,7 @@ export function OrderSheet({
         total: result.total,
         payment,
         merchantCode: result.merchantCode,
+        trackUrl: result.trackUrl,
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not place order.");
@@ -397,6 +431,7 @@ export function OrderSheet({
               total={confirmed.total}
               payment={confirmed.payment}
               merchantCode={confirmed.merchantCode}
+              trackUrl={confirmed.trackUrl}
               settings={settings}
               onDone={closeAndReset}
             />
@@ -481,7 +516,13 @@ export function OrderSheet({
                           >
                             <span className="block">{m.dayLabel}</span>
                             <span className="block opacity-70 mt-0.5 font-normal">
-                              {closed ? "Cut-off passed" : m.dateLabel}
+                              {closed
+                                ? m.platesLeft === 0
+                                  ? "Sold out"
+                                  : "Cut-off passed"
+                                : m.platesLeft != null && m.platesLeft <= 10
+                                  ? `${m.dateLabel} · ${m.platesLeft} left`
+                                  : m.dateLabel}
                             </span>
                           </button>
                           );
@@ -912,6 +953,7 @@ function DailyConfirmation({
   total,
   payment,
   merchantCode,
+  trackUrl,
   settings,
   onDone,
 }: {
@@ -920,6 +962,7 @@ function DailyConfirmation({
   total: number;
   payment: PaymentMethod;
   merchantCode: string;
+  trackUrl: string;
   settings: AppSettings;
   onDone: () => void;
 }) {
@@ -965,6 +1008,16 @@ function DailyConfirmation({
           </p>
         </div>
       )}
+
+      <a
+        href={trackUrl}
+        className="mt-6 block text-center w-full py-3 rounded-xl ring-1 ring-hairline text-sm font-medium hover:bg-surface transition-colors"
+      >
+        Track your order →
+      </a>
+      <p className="mt-2 text-[11px] text-muted-foreground text-center">
+        We've also sent this link to your email, if you gave one.
+      </p>
 
       <button
         type="button"

@@ -263,6 +263,12 @@ function AccountPage() {
                 >
                   View orders & live tracking
                 </Link>
+                <Link
+                  to="/account/plans"
+                  className="inline-block mt-3 ml-4 text-sm font-medium underline underline-offset-4"
+                >
+                  Weekly meal plan
+                </Link>
               </div>
 
               <form onSubmit={onSaveProfile} className="space-y-4">

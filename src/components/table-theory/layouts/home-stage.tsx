@@ -1,3 +1,4 @@
+import { mealClosedLabel, platesLeftLabel } from "@/lib/types";
 import { Link } from "@tanstack/react-router";
 import { moneyLabel } from "@/lib/meal-adapter";
 import { formatCutoffLabel } from "@/lib/datetime";
@@ -117,7 +118,12 @@ export function HomeStage(props: HomeLayoutProps) {
                   disabled
                   className="px-7 py-3.5 rounded-full bg-white/20 text-white/70 text-sm font-medium cursor-not-allowed"
                 >
-                  {active.day === "today" ? "Today’s cut-off passed" : "Not available"}
+                  {mealClosedLabel(active)}
+                {platesLeftLabel(active) && (
+                  <span className="self-center text-[11px] font-medium uppercase tracking-widest text-amber-700 dark:text-amber-300">
+                    {platesLeftLabel(active)}
+                  </span>
+                )}
                 </button>
               )}
               <button

@@ -1,4 +1,5 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { NewOrderAlerts } from "@/components/portal/new-order-alerts";
 import { useEffect, useMemo, useState } from "react";
 import { PortalShell } from "@/components/portal/portal-shell";
 import {
@@ -185,6 +186,7 @@ function AdminOrders() {
             <span className="text-sm">
               {settings?.acceptingOrders ? "Accepting new orders" : "Not accepting new orders"}
             </span>
+            <NewOrderAlerts onNew={() => void reload().catch(() => undefined)} />
           </div>
           <p className="text-sm text-muted-foreground">
             {total.toLocaleString()} match{total === 1 ? "" : "es"}

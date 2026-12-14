@@ -43,11 +43,14 @@ const DEFAULTS: AppSettings = {
   emailMode: "webhook",
   emailWebhookUrl: "",
   senderApiToken: "",
+  notifyTeamTelegram: false,
+  telegramBotToken: "",
+  telegramChatId: "",
   emailFrom: "orders@tabletheory.ug",
   teamNotifyEmail: "",
   teamNotifyWhatsapp: "",
   whatsappTemplateCustomer:
-    "Hi {{name}}, your Table Theory order {{orderNo}} is received. Total: {{total}}. We will confirm delivery shortly.",
+    "Hi {{name}}, your Table Theory order {{orderNo}} is received. Total: {{total}}. We will confirm delivery shortly. Track: {{trackUrl}}",
   whatsappTemplateTeam:
     "New order {{orderNo}} — {{name}} ({{phone}}) · {{payment}} · {{total}} · {{meal}}",
   emailTemplateSubject: "New Table Theory order {{orderNo}}",
@@ -134,6 +137,9 @@ export async function getAppSettings(): Promise<AppSettings> {
     emailMode: normalizeEmailMode(map.email_mode),
     emailWebhookUrl: map.email_webhook_url ?? "",
     senderApiToken: map.sender_api_token ?? "",
+    notifyTeamTelegram: flag(map, "notify_team_telegram", DEFAULTS.notifyTeamTelegram),
+    telegramBotToken: (map.telegram_bot_token ?? "").trim(),
+    telegramChatId: (map.telegram_chat_id ?? "").trim(),
     emailFrom: map.email_from ?? DEFAULTS.emailFrom,
     teamNotifyEmail: map.team_notify_email ?? "",
     teamNotifyWhatsapp: map.team_notify_whatsapp ?? "",
@@ -255,6 +261,10 @@ export type SettingsPatch = Partial<{
   emailWebhookUrl: string;
   /** Set only when updating; empty leaves existing token unchanged */
   senderApiToken: string;
+  notifyTeamTelegram: boolean;
+  /** Set only when updating; empty leaves existing token unchanged */
+  telegramBotToken: string;
+  telegramChatId: string;
   emailFrom: string;
   teamNotifyEmail: string;
   teamNotifyWhatsapp: string;
@@ -364,6 +374,12 @@ export async function updateAppSettings(patch: SettingsPatch) {
       pairs.push(["email_mode", "sender"]);
     }
   }
+  if (patch.notifyTeamTelegram !== undefined)
+    pairs.push(["notify_team_telegram", bool(patch.notifyTeamTelegram)]);
+  if (patch.telegramBotToken !== undefined && patch.telegramBotToken.trim())
+    pairs.push(["telegram_bot_token", patch.telegramBotToken.trim()]);
+  if (patch.telegramChatId !== undefined)
+    pairs.push(["telegram_chat_id", patch.telegramChatId.trim()]);
   if (patch.emailFrom !== undefined) pairs.push(["email_from", patch.emailFrom]);
   if (patch.teamNotifyEmail !== undefined)
     pairs.push(["team_notify_email", patch.teamNotifyEmail]);

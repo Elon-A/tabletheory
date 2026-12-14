@@ -8,7 +8,44 @@ import {
   type NotifyStatus,
   type OrderStatus,
 } from "../types";
+import { ensureFeatureSchema } from "./feature-schema.server";
 import { getAppSettings } from "./settings.server";
+
+/** Lazy import avoids a module cycle (tracking → delivery → notifications). */
+async function trackingUrl(orderNo: string, opts?: { rate?: boolean }) {
+  try {
+    const { orderTrackingUrl } = await import("./tracking.server");
+    return orderTrackingUrl(orderNo, opts);
+  } catch (err) {
+    console.error("[notifications] could not build tracking link", err);
+    return "";
+  }
+}
+
+/** Telegram Bot API — free, instant kitchen alerts with sound on phones/desktops. */
+async function deliverTelegram(settings: AppSettings, text: string): Promise<DeliverResult> {
+  const token = settings.telegramBotToken.trim();
+  const chatId = settings.telegramChatId.trim();
+  if (!token || !chatId) {
+    return { status: "skipped", error: "Telegram bot token or chat id not set." };
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000), disable_web_page_preview: true }),
+      redirect: "error",
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { description?: string } | null;
+      return { status: "failed", error: data?.description || `Telegram HTTP ${res.status}` };
+    }
+    return { status: "sent", error: null };
+  } catch (e) {
+    return { status: "failed", error: e instanceof Error ? e.message : "Telegram send failed" };
+  }
+}
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
   pending: "received",
@@ -396,6 +433,7 @@ export async function notifyNewOrder(order: {
     meal: order.mealTitle,
     payment: order.payment.toUpperCase(),
     total: formatMoney(order.total, settings),
+    trackUrl: await trackingUrl(order.orderNo),
   };
 
   const customerEmail = order.email?.trim() || "";
@@ -415,6 +453,7 @@ export async function notifyNewOrder(order: {
       `Delivery: ${order.address}`,
       ``,
       `We'll confirm and update you as the kitchen prepares your plate.`,
+      ...(vars.trackUrl ? [``, `Track your order: ${vars.trackUrl}`] : []),
       ``,
       `${settings.siteName || "Table Theory"}`,
     ].join("\n");
@@ -448,6 +487,18 @@ export async function notifyNewOrder(order: {
     });
   }
 
+  if (settings.notifyTeamTelegram) {
+    const text = [
+      `🍽 New order ${order.orderNo}`,
+      `${order.customerName} · ${order.phone}`,
+      `${order.mealTitle}`,
+      `${vars.payment} · ${vars.total}`,
+      `📍 ${order.address}`,
+    ].join("\n");
+    const res = await deliverTelegram(settings, text);
+    if (res.status !== "sent") console.warn("[notifyNewOrder] telegram", res.error);
+  }
+
   if (settings.notifyTeamEmail) {
     const teamTo = settings.teamNotifyEmail?.trim();
     if (!teamTo) {
@@ -470,16 +521,66 @@ export async function notifyNewOrder(order: {
   }
 }
 
+let orderEmailColumnReady = false;
+
+/** Orders keep the email typed at checkout (guest checkouts never update the customer record). */
+export async function ensureOrderEmailColumn() {
+  if (orderEmailColumnReady) return;
+  await ensureFeatureSchema();
+  orderEmailColumnReady = true;
+}
+
+/** Best email for an order: the one typed at checkout, else the customer account email. */
+export async function lookupOrderEmail(orderNo: string): Promise<string | null> {
+  await ensureOrderEmailColumn();
+  const rows = await queryRows<RowDataPacket & { email: string | null }>(
+    `SELECT COALESCE(NULLIF(TRIM(o.customer_email), ''), c.email) AS email
+     FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
+     WHERE o.order_no = :orderNo LIMIT 1`,
+    { orderNo },
+  );
+  const email = rows[0]?.email?.trim() || "";
+  return email.includes("@") ? email : null;
+}
+
+/** Email the customer once an online / MoMo prepayment is recorded. */
+export async function notifyPaymentReceived(order: {
+  orderNo: string;
+  customerName: string;
+  total: number;
+}) {
+  const email = await lookupOrderEmail(order.orderNo);
+  if (!email) return;
+  const settings = await getAppSettings();
+  const site = settings.siteName || "Table Theory";
+  await sendSystemEmail({
+    recipient: email,
+    subject: `Payment received for order ${order.orderNo} · ${site}`,
+    body: [
+      `Hi ${order.customerName || "there"},`,
+      ``,
+      `We've received your payment of ${formatMoney(order.total, settings)} for order ${order.orderNo}.`,
+      `The kitchen will confirm your order shortly.`,
+      ``,
+      site,
+    ].join("\n"),
+    orderNo: order.orderNo,
+  }).catch((err) => console.error("[notifyPaymentReceived] failed", err));
+}
+
 /** Email the customer when kitchen / delivery status moves forward. */
 export async function notifyOrderStatusChange(order: {
   orderNo: string;
   customerName: string;
+  /** Omit to look up the checkout / account email automatically. */
   email?: string | null;
   mealTitle: string;
   status: OrderStatus;
   total?: number;
 }) {
-  const email = order.email?.trim() || "";
+  const email =
+    (order.email === undefined ? await lookupOrderEmail(order.orderNo) : order.email)?.trim() ||
+    "";
   if (!email.includes("@")) return;
   // Skip noisy pending→pending; only meaningful transitions
   if (order.status === "pending") return;
@@ -507,6 +608,13 @@ export async function notifyOrderStatusChange(order: {
   } else if (order.status === "confirmed") {
     lines.push(``, `The kitchen has confirmed your order and will start preparing it.`);
   }
+  if (order.status === "delivered") {
+    const rateUrl = await trackingUrl(order.orderNo, { rate: true });
+    if (rateUrl) lines.push(``, `How was it? Rate your plate (takes 5 seconds): ${rateUrl}`);
+  } else if (order.status !== "cancelled") {
+    const trackUrl = await trackingUrl(order.orderNo);
+    if (trackUrl) lines.push(``, `Track your order: ${trackUrl}`);
+  }
   lines.push(``, `${settings.siteName || "Table Theory"}`);
 
   await sendSystemEmail({
@@ -525,8 +633,16 @@ export async function listNotifications(limit = 50): Promise<NotificationRecord[
   return rows.map(mapNotif);
 }
 
-export async function sendTestNotification(channel: "whatsapp" | "email", recipient: string) {
+export async function sendTestNotification(
+  channel: "whatsapp" | "email" | "telegram",
+  recipient: string,
+) {
   const settings = await getAppSettings();
+  if (channel === "telegram") {
+    const res = await deliverTelegram(settings, "Table Theory test alert. Kitchen alerts are working ✅");
+    if (res.status !== "sent") throw new Error(res.error || "Telegram test failed.");
+    return { ok: true as const, status: res.status };
+  }
   const body =
     channel === "whatsapp"
       ? "Table Theory test WhatsApp notification."

@@ -42,6 +42,10 @@ export function toPublicSettings(settings: AppSettings): AppSettings {
     emailWebhookUrl: "",
     senderApiToken: "",
     senderApiTokenConfigured: false,
+    notifyTeamTelegram: false,
+    telegramBotToken: "",
+    telegramBotTokenConfigured: false,
+    telegramChatId: "",
     teamNotifyEmail: "",
     teamNotifyWhatsapp: "",
     whatsappTemplateCustomer: "",
@@ -69,11 +73,14 @@ export function toPublicSettings(settings: AppSettings): AppSettings {
 export function toAdminSettings(settings: AppSettings): AppSettings & {
   whatsappApiTokenConfigured: boolean;
   senderApiTokenConfigured: boolean;
+  telegramBotTokenConfigured: boolean;
 } {
   return {
     ...settings,
     whatsappApiToken: "",
     senderApiToken: "",
+    telegramBotToken: "",
+    telegramBotTokenConfigured: Boolean(settings.telegramBotToken?.trim()),
     whatsappApiTokenConfigured: Boolean(settings.whatsappApiToken?.trim()),
     senderApiTokenConfigured: Boolean(settings.senderApiToken?.trim()),
   };

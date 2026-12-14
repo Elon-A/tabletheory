@@ -14,6 +14,7 @@ export function toUiMeal(
     dateLabel: meal.dateLabel,
     serviceDate: meal.serviceDate,
     orderable: meal.orderable !== false,
+    platesLeft: meal.platesLeft ?? null,
     title: meal.title,
     shortDescription: meal.shortDescription,
     longDescription: meal.longDescription,

@@ -48,6 +48,7 @@ function AdminMeals() {
   const [imageUrl, setImageUrl] = useState("/assets/plate-today.jpg");
   const [isPopular, setIsPopular] = useState(false);
   const [available, setAvailable] = useState(true);
+  const [maxPlates, setMaxPlates] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
@@ -79,6 +80,7 @@ function AdminMeals() {
     setImageUrl(m.imageUrl);
     setIsPopular(m.isPopular);
     setAvailable(m.available);
+    setMaxPlates(m.maxPlates != null ? String(m.maxPlates) : "");
     setSlugTouched(true);
   };
 
@@ -96,6 +98,7 @@ function AdminMeals() {
     setImageUrl("/assets/plate-today.jpg");
     setIsPopular(false);
     setAvailable(true);
+    setMaxPlates("");
     setSlugTouched(false);
   };
 
@@ -197,6 +200,7 @@ function AdminMeals() {
             .filter(Boolean),
           isPopular,
           available,
+          maxPlates: maxPlates.trim() ? Math.max(0, Math.floor(Number(maxPlates))) || null : null,
         },
       });
       toast.success(creating ? "Meal created." : "Meal updated.");
@@ -347,6 +351,20 @@ function AdminMeals() {
             </div>
             <Field label="Ingredients (comma-separated)" value={ingredients} onChange={setIngredients} />
             <Field label="Allergens (comma-separated)" value={allergens} onChange={setAllergens} />
+            <div>
+              <Field
+                label="Plate limit (blank = unlimited)"
+                value={maxPlates}
+                onChange={setMaxPlates}
+                type="number"
+              />
+              {selected && !creating && selected.maxPlates != null && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {selected.platesLeft ?? 0} of {selected.maxPlates} plates left
+                  (cancelled orders free their plates).
+                </p>
+              )}
+            </div>
 
             <div className="flex flex-wrap gap-6 text-sm">
               <label className="inline-flex items-center gap-2">

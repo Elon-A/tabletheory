@@ -43,7 +43,12 @@ function AdminSettings() {
   const { user } = adminRoute.useRouteContext();
   const isAdmin = Boolean(user.permissions?.isAdmin || user.role === "admin");
   const [form, setForm] = useState<
-    (AppSettings & { whatsappApiTokenConfigured?: boolean; senderApiTokenConfigured?: boolean }) | null
+    | (AppSettings & {
+        whatsappApiTokenConfigured?: boolean;
+        senderApiTokenConfigured?: boolean;
+        telegramBotTokenConfigured?: boolean;
+      })
+    | null
   >(null);
   const [tab, setTab] = useState<TabId>("store");
   const [busy, setBusy] = useState(false);
@@ -56,6 +61,7 @@ function AdminSettings() {
   const [metaSecretInput, setMetaSecretInput] = useState("");
   const [whatsappTokenInput, setWhatsappTokenInput] = useState("");
   const [senderTokenInput, setSenderTokenInput] = useState("");
+  const [telegramTokenInput, setTelegramTokenInput] = useState("");
   const faviconInputRef = useRef<HTMLInputElement>(null);
   const [faviconCropSrc, setFaviconCropSrc] = useState<string | null>(null);
   const [faviconCropOpen, setFaviconCropOpen] = useState(false);
@@ -763,6 +769,11 @@ function AdminSettings() {
                     notifyCustomerWhatsapp: form.notifyCustomerWhatsapp,
                     notifyTeamWhatsapp: form.notifyTeamWhatsapp,
                     notifyTeamEmail: form.notifyTeamEmail,
+                    notifyTeamTelegram: form.notifyTeamTelegram,
+                    telegramChatId: form.telegramChatId,
+                    ...(telegramTokenInput.trim()
+                      ? { telegramBotToken: telegramTokenInput.trim() }
+                      : {}),
                     whatsappMode: form.whatsappMode,
                     whatsappWebhookUrl: form.whatsappWebhookUrl,
                     ...(whatsappTokenInput.trim()
@@ -785,6 +796,7 @@ function AdminSettings() {
                 ).then(() => {
                   setWhatsappTokenInput("");
                   setSenderTokenInput("");
+                  setTelegramTokenInput("");
                 });
               }}
             >
@@ -819,6 +831,37 @@ function AdminSettings() {
                   checked={form.notifyTeamEmail}
                   onChange={(v) => setForm({ ...form, notifyTeamEmail: v })}
                 />
+                <Toggle
+                  label="Team Telegram"
+                  checked={form.notifyTeamTelegram}
+                  onChange={(v) => setForm({ ...form, notifyTeamTelegram: v })}
+                />
+              </div>
+              <div className="rounded-xl bg-surface ring-1 ring-hairline p-4 space-y-3">
+                <div>
+                  <p className="text-sm font-medium">Telegram kitchen alerts</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Free and instant. Create a bot with @BotFather, add it to your kitchen group,
+                    send any message in the group, then open
+                    https://api.telegram.org/bot&lt;token&gt;/getUpdates to find the chat id
+                    (group ids start with -100).
+                  </p>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <SecretField
+                    label="Bot token"
+                    configured={Boolean(form.telegramBotTokenConfigured)}
+                    value={telegramTokenInput}
+                    onChange={setTelegramTokenInput}
+                    placeholder="123456:ABC…"
+                  />
+                  <Field
+                    label="Chat id"
+                    value={form.telegramChatId}
+                    onChange={(v) => setForm({ ...form, telegramChatId: v })}
+                    placeholder="-1001234567890"
+                  />
+                </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <SelectField
@@ -940,7 +983,7 @@ function AdminSettings() {
                 <summary className="text-sm font-medium cursor-pointer">Message templates</summary>
                 <div className="mt-3 space-y-3">
                   <p className="text-[11px] text-muted-foreground font-mono">
-                    {"{{name}} {{orderNo}} {{total}} {{phone}} {{meal}} {{payment}} {{address}}"}
+                    {"{{name}} {{orderNo}} {{total}} {{phone}} {{meal}} {{payment}} {{address}} {{trackUrl}}"}
                   </p>
                   <TextArea
                     label="Customer WhatsApp"
@@ -992,6 +1035,14 @@ function AdminSettings() {
                   className="px-3 py-2.5 rounded-full ring-1 ring-hairline text-xs font-medium"
                 >
                   Test email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void sendTest("", "telegram", setNotifs, setNotifPage)}
+                  className="px-3 py-2.5 rounded-full ring-1 ring-hairline text-xs font-medium"
+                  title="Save the bot token and chat id first"
+                >
+                  Test Telegram
                 </button>
               </div>
             </Panel>
@@ -1085,11 +1136,11 @@ function AdminSettings() {
 
 async function sendTest(
   testTo: string,
-  channel: "whatsapp" | "email",
+  channel: "whatsapp" | "email" | "telegram",
   setNotifs: (n: NotificationRecord[]) => void,
   setNotifPage: (n: number) => void,
 ) {
-  if (!testTo.trim()) {
+  if (channel !== "telegram" && !testTo.trim()) {
     toast.error("Enter a test recipient.");
     return;
   }

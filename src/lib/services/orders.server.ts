@@ -5,8 +5,13 @@ import { todayInTimezone, isTodayOrderCutoffPassed, formatCutoffLabel } from "..
 import { execute, queryOne, queryRows } from "../db.server";
 import { getAppSettings } from "./settings.server";
 import { getMealById } from "./meals.server";
-import { incrementPromoUses, validatePromoForCheckout } from "./promos.server";
-import { notifyNewOrder, notifyOrderStatusChange } from "./notifications.server";
+import { claimPromoUse, releasePromoUse, validatePromoForCheckout } from "./promos.server";
+import {
+  ensureOrderEmailColumn,
+  notifyNewOrder,
+  notifyOrderStatusChange,
+  notifyPaymentReceived,
+} from "./notifications.server";
 import { getDeliveryLocation } from "./locations.server";
 import { createFlutterwaveCheckout, verifyFlutterwaveTransaction } from "./flutterwave.server";
 import { createPesapalCheckout, getPesapalTransactionStatus } from "./pesapal.server";
@@ -26,6 +31,7 @@ import type {
 } from "../types";
 import { allowedNextStatuses } from "../types";
 import { getDeliveryOrderById } from "./delivery.server";
+import { orderTrackingUrl } from "./tracking.server";
 
 type OrderRow = RowDataPacket & {
   id: number;
@@ -253,7 +259,21 @@ export async function updateOrderStatus(
     );
   }
 
-  await execute(`UPDATE orders SET status = :status WHERE id = :id`, { id, status });
+  // Guard on the current status so two staff clicking at once can't double-transition.
+  const extra =
+    status === "delivered"
+      ? `, delivered_at = COALESCE(delivered_at, NOW()),
+         payment_received_at = CASE WHEN payment_method = 'cod' AND payment_received = 0
+           THEN NOW() ELSE payment_received_at END,
+         payment_received = CASE WHEN payment_method = 'cod' THEN 1 ELSE payment_received END`
+      : "";
+  const res = await execute(
+    `UPDATE orders SET status = :status${extra} WHERE id = :id AND status = :fromStatus`,
+    { id, status, fromStatus: current.status },
+  );
+  if (Number(res.affectedRows ?? 0) === 0) {
+    throw new Error("This order was just updated by someone else. Refresh and try again.");
+  }
   const row = await queryOne<OrderRow>(
     `SELECT o.*,
       (SELECT COUNT(*) FROM orders o2
@@ -264,24 +284,14 @@ export async function updateOrderStatus(
   const updated = row ? mapOrder(row, settings.requireCallForCodNew) : null;
 
   if (updated && status !== "pending") {
-    void (async () => {
-      let email: string | null = null;
-      if (updated.customerId) {
-        const cust = await queryOne<RowDataPacket & { email: string | null }>(
-          `SELECT email FROM customers WHERE id = :id LIMIT 1`,
-          { id: updated.customerId },
-        );
-        email = cust?.email ?? null;
-      }
-      await notifyOrderStatusChange({
-        orderNo: updated.orderNo,
-        customerName: updated.customerName,
-        email,
-        mealTitle: updated.mealTitle,
-        status: updated.status,
-        total: updated.total,
-      });
-    })().catch((err) => console.error("notifyOrderStatusChange failed", err));
+    // email omitted → checkout email on the order, then the customer account email
+    void notifyOrderStatusChange({
+      orderNo: updated.orderNo,
+      customerName: updated.customerName,
+      mealTitle: updated.mealTitle,
+      status: updated.status,
+      total: updated.total,
+    }).catch((err) => console.error("notifyOrderStatusChange failed", err));
   }
 
   return updated;
@@ -567,6 +577,8 @@ export async function placeDailyOrder(input: {
   notes?: string;
   /** Absolute origin for Flutterwave redirect URL, e.g. https://example.com */
   checkoutOrigin?: string;
+  /** Server-generated orders (weekly meal plans): no browser session involved. */
+  planContext?: { customerId: number; mealPlanId: number };
 }) {
   const settings = await getAppSettings();
   if (!settings.acceptingOrders) {
@@ -596,7 +608,9 @@ export async function placeDailyOrder(input: {
   }
   const address = `${location.name}: ${detail}`.slice(0, 255);
 
-  const sessionCustomer = await getCustomerAuthUser();
+  const sessionCustomer = input.planContext
+    ? { customerId: input.planContext.customerId, name: input.customerName ?? "" }
+    : await getCustomerAuthUser();
 
   const customerName = (
     input.customerName?.trim() ||
@@ -637,6 +651,13 @@ export async function placeDailyOrder(input: {
 
   const codMax = Math.max(1, settings.codMaxQuantity);
   let quantity = Math.max(1, Math.floor(input.quantity));
+  if (meal.platesLeft != null && quantity > meal.platesLeft) {
+    throw new Error(
+      meal.platesLeft === 0
+        ? "Sorry — this plate is sold out."
+        : `Only ${meal.platesLeft} plate${meal.platesLeft === 1 ? "" : "s"} left for this day.`,
+    );
+  }
   if (payment === "cod" && quantity > codMax) {
     throw new Error(
       `Cash on delivery is limited to ${codMax} plate${codMax === 1 ? "" : "s"}. Choose prepayment for larger orders.`,
@@ -659,16 +680,22 @@ export async function placeDailyOrder(input: {
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
   const phone = normalizePhone(input.phone);
   const orderNo = await makeUniqueOrderNo();
+  const customerEmail = input.email?.trim() || null;
+  await ensureOrderEmailColumn();
+
+  if (promoCode && !(await claimPromoUse(promoCode))) {
+    throw new Error("This promo has just reached its usage limit.");
+  }
 
   const result = await execute(
     `INSERT INTO orders
       (order_no, customer_id, customer_name, phone, address, delivery_location_id, address_detail,
        meal_id, meal_title, service_date, quantity, unit_price, subtotal, discount_amount, delivery_fee, total,
-       currency_code, promo_code, payment_method, notes, status)
+       currency_code, promo_code, payment_method, notes, customer_email, meal_plan_id, status)
      VALUES
       (:orderNo, :customerId, :customerName, :phone, :address, :locationId, :addressDetail,
        :mealId, :mealTitle, :serviceDate, :quantity, :unitPrice, :subtotal, :discountAmount, :deliveryFee, :total,
-       :currencyCode, :promoCode, :payment, :notes, 'pending')`,
+       :currencyCode, :promoCode, :payment, :notes, :customerEmail, :mealPlanId, 'pending')`,
     {
       orderNo,
       customerId: customer.id,
@@ -690,10 +717,27 @@ export async function placeDailyOrder(input: {
       promoCode,
       payment,
       notes: input.notes?.trim() || null,
+      customerEmail,
+      mealPlanId: input.planContext?.mealPlanId ?? null,
     },
-  );
+  ).catch(async (err) => {
+    if (promoCode) await releasePromoUse(promoCode).catch(() => undefined);
+    throw err;
+  });
 
-  if (promoCode) await incrementPromoUses(promoCode);
+  // Plate cap: re-count after inserting so two simultaneous checkouts can't oversell.
+  if (meal.maxPlates != null) {
+    const sold = await queryOne<RowDataPacket & { n: string | number }>(
+      `SELECT COALESCE(SUM(quantity), 0) AS n FROM orders
+       WHERE meal_id = :mealId AND status <> 'cancelled'`,
+      { mealId: meal.id },
+    );
+    if (Number(sold?.n ?? 0) > meal.maxPlates) {
+      await execute(`DELETE FROM orders WHERE id = :id`, { id: result.insertId });
+      if (promoCode) await releasePromoUse(promoCode).catch(() => undefined);
+      throw new Error("Sorry — the last plates were just taken. Please choose another day.");
+    }
+  }
 
   await saveCustomerDeliveryPrefs(customer.id, location.id, detail).catch((err) =>
     console.error("saveCustomerDeliveryPrefs failed", err),
@@ -701,6 +745,7 @@ export async function placeDailyOrder(input: {
 
   let checkoutUrl: string | null = null;
   if (payment === "card") {
+   try {
     const { assertAllowedCheckoutOrigin } = await import("../security.server");
     const origin = assertAllowedCheckoutOrigin(input.checkoutOrigin || "");
     const provider = settings.onlinePaymentProvider;
@@ -743,6 +788,20 @@ export async function placeDailyOrder(input: {
       });
       checkoutUrl = session.url;
     }
+   } catch (err) {
+    // No payment link → don't leave a ghost "pending" order in the kitchen queue.
+    await execute(
+      `UPDATE orders SET status = 'cancelled',
+         notes = CONCAT(COALESCE(notes, ''), :why)
+       WHERE id = :id AND payment_received = 0`,
+      { id: result.insertId, why: "\n[system] Online checkout could not be started." },
+    ).catch(() => undefined);
+    if (promoCode) await releasePromoUse(promoCode).catch(() => undefined);
+    console.error("[placeDailyOrder] online checkout failed", err);
+    throw new Error(
+      `We couldn't start the online payment (${err instanceof Error ? err.message : "unknown error"}). Your order was not placed — please try again or choose another payment method.`,
+    );
+   }
   }
 
   void notifyNewOrder({
@@ -769,6 +828,7 @@ export async function placeDailyOrder(input: {
     payment,
     meal,
     checkoutUrl,
+    trackUrl: orderTrackingUrl(orderNo),
   };
 }
 
@@ -783,14 +843,21 @@ export async function markOrderPaymentReceived(input: {
   if (row.payment_method === "cod") {
     throw new Error("COD orders are marked paid on delivery — use order status instead.");
   }
-  await execute(
+  const paidRes = await execute(
     `UPDATE orders SET
        payment_received = 1,
        payment_received_at = NOW(),
        payment_received_by = :staffId
-     WHERE id = :id`,
+     WHERE id = :id AND payment_received = 0`,
     { id: input.orderId, staffId: input.staffId },
   );
+  if (Number(paidRes.affectedRows ?? 0) > 0) {
+    void notifyPaymentReceived({
+      orderNo: row.order_no,
+      customerName: row.customer_name,
+      total: Number(row.total),
+    });
+  }
   const settings = await getAppSettings();
   const updated = await queryOne<OrderRow>(
     `SELECT o.*,
@@ -847,14 +914,22 @@ export async function confirmFlutterwaveCheckout(input: {
     throw new Error("Payment reference does not match this order.");
   }
 
-  await execute(
+  const paidRes = await execute(
     `UPDATE orders SET
        payment_received = 1,
        payment_received_at = NOW(),
        stripe_session_id = COALESCE(stripe_session_id, :sid)
-     WHERE id = :id`,
+     WHERE id = :id AND payment_received = 0`,
     { id: row.id, sid: String(verified.id ?? input.transactionId) },
   );
+  // Only the request that actually flipped the flag emails (IPN + browser return can race).
+  if (Number(paidRes.affectedRows ?? 0) > 0) {
+    void notifyPaymentReceived({
+      orderNo: row.order_no,
+      customerName: row.customer_name,
+      total: Number(row.total),
+    });
+  }
 
   return { orderNo: row.order_no, paid: true };
 }
@@ -913,14 +988,22 @@ export async function confirmPesapalCheckout(input: {
     throw new Error("Payment reference does not match this order.");
   }
 
-  await execute(
+  const paidRes = await execute(
     `UPDATE orders SET
        payment_received = 1,
        payment_received_at = NOW(),
        stripe_session_id = COALESCE(stripe_session_id, :sid)
-     WHERE id = :id`,
+     WHERE id = :id AND payment_received = 0`,
     { id: row.id, sid: input.orderTrackingId },
   );
+  // Only the request that actually flipped the flag emails (IPN + browser return can race).
+  if (Number(paidRes.affectedRows ?? 0) > 0) {
+    void notifyPaymentReceived({
+      orderNo: row.order_no,
+      customerName: row.customer_name,
+      total: Number(row.total),
+    });
+  }
 
   return { orderNo: row.order_no, paid: true, orderTrackingId: input.orderTrackingId };
 }

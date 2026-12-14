@@ -90,6 +90,7 @@ CREATE TABLE meals (
   allergens JSON NOT NULL,
   is_popular TINYINT(1) NOT NULL DEFAULT 0,
   available TINYINT(1) NOT NULL DEFAULT 1,
+  max_plates INT UNSIGNED NULL,
   deleted_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -125,6 +126,7 @@ CREATE TABLE orders (
   customer_id INT UNSIGNED NULL,
   customer_name VARCHAR(120) NOT NULL,
   phone VARCHAR(32) NOT NULL,
+  customer_email VARCHAR(160) NULL,
   address VARCHAR(255) NOT NULL,
   delivery_location_id INT UNSIGNED NULL,
   address_detail VARCHAR(255) NULL,
@@ -144,6 +146,9 @@ CREATE TABLE orders (
   payment_received_at DATETIME NULL,
   payment_received_by INT UNSIGNED NULL,
   stripe_session_id VARCHAR(255) NULL,
+  refunded_at DATETIME NULL,
+  refund_note VARCHAR(255) NULL,
+  meal_plan_id INT UNSIGNED NULL,
   status ENUM('pending', 'confirmed', 'out_for_delivery', 'delivered', 'cancelled') NOT NULL DEFAULT 'pending',
   notes TEXT NULL,
   claimed_by INT UNSIGNED NULL,
@@ -197,7 +202,33 @@ CREATE TABLE feedback (
   rating TINYINT UNSIGNED NOT NULL,
   comment TEXT NOT NULL,
   customer_name VARCHAR(120) NOT NULL DEFAULT 'Guest',
+  order_id INT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_feedback_order (order_id),
   CONSTRAINT fk_feedback_meal FOREIGN KEY (meal_id) REFERENCES meals(id) ON DELETE SET NULL,
   CONSTRAINT chk_feedback_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE meal_plans (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT UNSIGNED NOT NULL,
+  weekdays VARCHAR(20) NOT NULL,
+  quantity INT UNSIGNED NOT NULL DEFAULT 1,
+  delivery_location_id INT UNSIGNED NOT NULL,
+  address_detail VARCHAR(255) NOT NULL,
+  payment_method ENUM('momo','cod') NOT NULL DEFAULT 'cod',
+  notes VARCHAR(255) NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_meal_plans_customer (customer_id),
+  KEY idx_meal_plans_active (active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE meal_plan_runs (
+  plan_id INT UNSIGNED NOT NULL,
+  service_date DATE NOT NULL,
+  order_id INT UNSIGNED NULL,
+  note VARCHAR(255) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (plan_id, service_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

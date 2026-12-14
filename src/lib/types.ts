@@ -43,6 +43,11 @@ export type AppSettings = {
   senderApiToken: string;
   /** True when a Sender.net token is stored (admin DTO only). */
   senderApiTokenConfigured?: boolean;
+  /** Telegram kitchen alerts (bot token is a secret; never sent to the storefront). */
+  notifyTeamTelegram: boolean;
+  telegramBotToken: string;
+  telegramBotTokenConfigured?: boolean;
+  telegramChatId: string;
   emailFrom: string;
   teamNotifyEmail: string;
   teamNotifyWhatsapp: string;
@@ -120,6 +125,10 @@ export type MealRecord = {
   allergens: string[];
   isPopular: boolean;
   available: boolean;
+  /** Daily cap on plates; null = unlimited. */
+  maxPlates?: number | null;
+  /** Plates still orderable when capped; null = unlimited. */
+  platesLeft?: number | null;
   day: "today" | "tomorrow" | "later";
   dayLabel: string;
   dateLabel: string;
@@ -371,6 +380,19 @@ export function computeDiscount(
     return Math.min(subtotal, Math.round((subtotal * promo.discountValue) / 100));
   }
   return Math.min(subtotal, promo.discountValue);
+}
+
+/** Why a plate can't be ordered (sold out beats cut-off). */
+export function mealClosedLabel(meal: Pick<MealRecord, "day" | "platesLeft">) {
+  if (meal.platesLeft === 0) return "Sold out";
+  return meal.day === "today" ? "Today’s cut-off passed" : "Not available";
+}
+
+/** "Only 3 left" when a capped plate is running low; null otherwise. */
+export function platesLeftLabel(meal: Pick<MealRecord, "platesLeft">, threshold = 10) {
+  const n = meal.platesLeft;
+  if (n == null || n <= 0 || n > threshold) return null;
+  return `Only ${n} left`;
 }
 
 export function formatMoney(

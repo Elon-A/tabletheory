@@ -7,18 +7,10 @@ import type { DeliveryOrderRecord, OrderStatus, PaymentMethod } from "../types";
 
 async function emailCustomerStatus(order: DeliveryOrderRecord | null) {
   if (!order) return;
-  let email: string | null = null;
-  if (order.customerId) {
-    const cust = await queryOne<RowDataPacket & { email: string | null }>(
-      `SELECT email FROM customers WHERE id = :id LIMIT 1`,
-      { id: order.customerId },
-    );
-    email = cust?.email ?? null;
-  }
+  // email omitted → resolved from the order's checkout email, then the customer account
   await notifyOrderStatusChange({
     orderNo: order.orderNo,
     customerName: order.customerName,
-    email,
     mealTitle: order.mealTitle,
     status: order.status,
     total: order.total,
@@ -279,10 +271,30 @@ function orderListWhere(params: OrderListParams) {
   return { where: clauses.join(" AND "), bind };
 }
 
+let lastAbandonSweep = 0;
+
+/**
+ * Online-payment orders whose customer never finished paying stay "pending" forever and clutter
+ * the kitchen queue. Cancel ones older than 2 hours (a late Pesapal/Flutterwave confirmation
+ * still records the payment, so staff will see "paid + cancelled" and can reopen or refund).
+ */
+async function expireAbandonedOnlineOrders() {
+  if (Date.now() - lastAbandonSweep < 5 * 60_000) return;
+  lastAbandonSweep = Date.now();
+  await execute(
+    `UPDATE orders SET status = 'cancelled',
+       notes = CONCAT(COALESCE(notes, ''), '\n[system] Online payment not completed within 2 hours.')
+     WHERE status = 'pending' AND payment_method = 'card'
+       AND COALESCE(payment_received, 0) = 0
+       AND placed_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)`,
+  ).catch((err) => console.error("[orders] abandoned sweep failed", err));
+}
+
 export async function listDeliveryOrders(
   params: OrderListParams | OrderStatus | "all" = {},
 ): Promise<OrderListResult> {
   await ensureDeliveryColumns();
+  await expireAbandonedOnlineOrders();
   const settings = await getAppSettings();
   const normalized: OrderListParams =
     typeof params === "string" ? { status: params } : (params ?? {});
@@ -470,9 +482,16 @@ export async function riderMarkDelivered(orderId: number, riderId: number) {
   if (order.status !== "out_for_delivery") {
     throw new Error("Order must be out for delivery.");
   }
+  // Cash on delivery is collected at the door — record it so reports & payment flags are right.
   await execute(
-    `UPDATE orders SET status = 'delivered', delivered_at = NOW() WHERE id = :id`,
-    { id: orderId },
+    `UPDATE orders SET status = 'delivered', delivered_at = NOW(),
+       payment_received_at = CASE WHEN payment_method = 'cod' AND payment_received = 0
+         THEN NOW() ELSE payment_received_at END,
+       payment_received_by = CASE WHEN payment_method = 'cod' AND payment_received = 0
+         THEN :riderId ELSE payment_received_by END,
+       payment_received = CASE WHEN payment_method = 'cod' THEN 1 ELSE payment_received END
+     WHERE id = :id AND status = 'out_for_delivery'`,
+    { id: orderId, riderId },
   );
   const updated = await getDeliveryOrderById(orderId);
   void emailCustomerStatus(updated).catch((err) =>

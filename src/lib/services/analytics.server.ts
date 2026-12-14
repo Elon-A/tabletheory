@@ -11,6 +11,7 @@ export async function getAnalytics(): Promise<AnalyticsSnapshot> {
       COUNT(*) AS orders
      FROM orders
      WHERE status <> 'cancelled'
+       AND NOT (payment_method = 'card' AND COALESCE(payment_received, 0) = 0)
        AND placed_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
      GROUP BY DATE(placed_at), DATE_FORMAT(placed_at, '%a')
      ORDER BY DATE(placed_at)`,
@@ -73,7 +74,8 @@ export async function getAnalytics(): Promise<AnalyticsSnapshot> {
   const today = await queryOne<RowDataPacket & { revenue: string | number; pending: number }>(
     `SELECT
       (SELECT COALESCE(SUM(total), 0) FROM orders
-        WHERE status <> 'cancelled' AND DATE(placed_at) = CURDATE()) AS revenue,
+        WHERE status <> 'cancelled' AND DATE(placed_at) = CURDATE()
+          AND NOT (payment_method = 'card' AND COALESCE(payment_received, 0) = 0)) AS revenue,
       (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS pending`,
   );
 

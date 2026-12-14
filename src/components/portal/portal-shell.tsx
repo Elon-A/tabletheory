@@ -2,6 +2,9 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   BarChart3,
   Bike,
+  CalendarClock,
+  ClipboardList,
+  Wallet,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -27,6 +30,9 @@ const adminNav: NavItem[] = [
   { to: "/admin", label: "Dashboard", icon: <LayoutDashboard className="size-4" /> },
   { to: "/admin/meals", label: "Daily meals", icon: <Salad className="size-4" /> },
   { to: "/admin/orders", label: "Orders", icon: <Package className="size-4" /> },
+  { to: "/admin/prep", label: "Prep & routes", icon: <ClipboardList className="size-4" /> },
+  { to: "/admin/payments", label: "Payments", icon: <Wallet className="size-4" /> },
+  { to: "/admin/plans", label: "Weekly plans", icon: <CalendarClock className="size-4" /> },
   { to: "/admin/catering", label: "Catering", icon: <UtensilsCrossed className="size-4" /> },
   { to: "/admin/locations", label: "Areas", icon: <MapPin className="size-4" /> },
   { to: "/admin/customers", label: "Customers", icon: <Users className="size-4" /> },
@@ -40,6 +46,7 @@ const adminNav: NavItem[] = [
 
 const staffNav: NavItem[] = [
   { to: "/staff", label: "Orders", icon: <Package className="size-4" /> },
+  { to: "/staff/prep", label: "Prep & routes", icon: <ClipboardList className="size-4" /> },
   { to: "/staff/customers", label: "Customers", icon: <Users className="size-4" /> },
   { to: "/staff/settings", label: "Settings", icon: <Settings className="size-4" /> },
 ];

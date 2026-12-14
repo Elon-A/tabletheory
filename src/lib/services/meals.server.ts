@@ -10,6 +10,7 @@ import {
 import { execute, queryOne, queryRows } from "../db.server";
 import type { MealRecord } from "../types";
 import { getAppSettings } from "./settings.server";
+import { ensureFeatureSchema } from "./feature-schema.server";
 
 export type PublicMealRecord = MealRecord & { orderable: boolean };
 
@@ -26,6 +27,8 @@ type MealRow = RowDataPacket & {
   allergens: string | string[];
   is_popular: number;
   available: number;
+  max_plates?: number | null;
+  plates_sold?: string | number | null;
   avg_rating: string | number | null;
   rating_count: number;
 };
@@ -58,6 +61,11 @@ function mapMeal(row: MealRow, timeZone: string): MealRecord {
     allergens: parseJsonArray(row.allergens),
     isPopular: Boolean(row.is_popular),
     available: Boolean(row.available),
+    maxPlates: row.max_plates == null ? null : Number(row.max_plates),
+    platesLeft:
+      row.max_plates == null
+        ? null
+        : Math.max(0, Number(row.max_plates) - Number(row.plates_sold ?? 0)),
     ...meta,
     rating: count > 0 && score != null ? { score: Math.round(score * 10) / 10, count } : undefined,
   };
@@ -66,11 +74,14 @@ function mapMeal(row: MealRow, timeZone: string): MealRecord {
 const MEAL_SELECT = `
   SELECT m.*,
     (SELECT AVG(f.rating) FROM feedback f WHERE f.meal_id = m.id) AS avg_rating,
-    (SELECT COUNT(*) FROM feedback f WHERE f.meal_id = m.id) AS rating_count
+    (SELECT COUNT(*) FROM feedback f WHERE f.meal_id = m.id) AS rating_count,
+    (SELECT COALESCE(SUM(o.quantity), 0) FROM orders o
+      WHERE o.meal_id = m.id AND o.status <> 'cancelled') AS plates_sold
   FROM meals m
 `;
 
 export async function listUpcomingMeals(limit = 7): Promise<PublicMealRecord[]> {
+  await ensureFeatureSchema();
   const settings = await getAppSettings();
   const today = todayInTimezone(settings.timezone);
   const rows = await queryRows<MealRow>(
@@ -86,16 +97,15 @@ export async function listUpcomingMeals(limit = 7): Promise<PublicMealRecord[]> 
     .slice(0, limit)
     .map((m) => ({
       ...m,
-      orderable: !isTodayOrderCutoffPassed(
-        m.serviceDate,
-        settings.orderCutoffTime,
-        settings.timezone,
-      ),
+      orderable:
+        m.platesLeft !== 0 &&
+        !isTodayOrderCutoffPassed(m.serviceDate, settings.orderCutoffTime, settings.timezone),
     }));
 }
 
 /** All plates for the current Mon–Sun week (past + upcoming), for the public archive. */
 export async function listThisWeekMeals(): Promise<PublicMealRecord[]> {
+  await ensureFeatureSchema();
   const settings = await getAppSettings();
   const weekStart = startOfWeekMonday(settings.timezone);
   const weekEnd = endOfWeekSunday(settings.timezone);
@@ -117,11 +127,12 @@ export async function listThisWeekMeals(): Promise<PublicMealRecord[]> {
       settings.orderCutoffTime,
       settings.timezone,
     );
-    return { ...m, orderable: !past && !cutoff };
+    return { ...m, orderable: !past && !cutoff && m.platesLeft !== 0 };
   });
 }
 
 export async function listAllMeals(): Promise<MealRecord[]> {
+  await ensureFeatureSchema();
   const settings = await getAppSettings();
   const rows = await queryRows<MealRow>(
     `${MEAL_SELECT}
@@ -133,6 +144,7 @@ export async function listAllMeals(): Promise<MealRecord[]> {
 }
 
 export async function getMealById(id: number): Promise<MealRecord | null> {
+  await ensureFeatureSchema();
   const settings = await getAppSettings();
   const row = await queryOne<MealRow>(
     `${MEAL_SELECT} WHERE m.id = :id AND m.deleted_at IS NULL`,
@@ -163,7 +175,14 @@ export async function upsertMeal(input: {
   allergens: string[];
   isPopular?: boolean;
   available?: boolean;
+  /** null/undefined = unlimited */
+  maxPlates?: number | null;
 }) {
+  await ensureFeatureSchema();
+  const maxPlates =
+    input.maxPlates == null || !Number.isFinite(input.maxPlates) || input.maxPlates <= 0
+      ? null
+      : Math.floor(input.maxPlates);
   if (input.id) {
     await execute(
       `UPDATE meals SET
@@ -171,10 +190,11 @@ export async function upsertMeal(input: {
         short_description = :shortDescription, long_description = :longDescription,
         price = :price, image_url = :imageUrl,
         ingredients = CAST(:ingredients AS JSON), allergens = CAST(:allergens AS JSON),
-        is_popular = :isPopular, available = :available
+        is_popular = :isPopular, available = :available, max_plates = :maxPlates
        WHERE id = :id`,
       {
         id: input.id,
+        maxPlates,
         slug: input.slug,
         serviceDate: input.serviceDate,
         title: input.title,
@@ -193,11 +213,12 @@ export async function upsertMeal(input: {
 
   const result = await execute(
     `INSERT INTO meals
-      (slug, service_date, title, short_description, long_description, price, image_url, ingredients, allergens, is_popular, available)
+      (slug, service_date, title, short_description, long_description, price, image_url, ingredients, allergens, is_popular, available, max_plates)
      VALUES
       (:slug, :serviceDate, :title, :shortDescription, :longDescription, :price, :imageUrl,
-       CAST(:ingredients AS JSON), CAST(:allergens AS JSON), :isPopular, :available)`,
+       CAST(:ingredients AS JSON), CAST(:allergens AS JSON), :isPopular, :available, :maxPlates)`,
     {
+      maxPlates,
       slug: input.slug,
       serviceDate: input.serviceDate,
       title: input.title,

@@ -1,3 +1,4 @@
+import { mealClosedLabel, platesLeftLabel } from "@/lib/types";
 import { Link } from "@tanstack/react-router";
 import { Star } from "lucide-react";
 import { SiteNav } from "@/components/table-theory/site-nav";
@@ -86,7 +87,12 @@ export function HomeOrbit(props: HomeLayoutProps) {
                     disabled
                     className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-full bg-muted text-muted-foreground text-xs sm:text-sm font-medium cursor-not-allowed"
                   >
-                    {active.day === "today" ? "Today’s cut-off passed" : "Not available"}
+                    {mealClosedLabel(active)}
+                {platesLeftLabel(active) && (
+                  <span className="self-center text-[11px] font-medium uppercase tracking-widest text-amber-700 dark:text-amber-300">
+                    {platesLeftLabel(active)}
+                  </span>
+                )}
                   </button>
                 )}
                 <button

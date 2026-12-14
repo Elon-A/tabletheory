@@ -37,8 +37,20 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   });
 }
 
+let backgroundJobsStarted = false;
+
+function startBackgroundJobs() {
+  if (backgroundJobsStarted) return;
+  backgroundJobsStarted = true;
+  // Weekly meal plans → orders (idempotent; every 30 min on the long-running Node server)
+  void import("./lib/services/operations.server")
+    .then((m) => m.startMealPlanScheduler())
+    .catch((err) => console.error("[jobs] could not start meal plan scheduler", err));
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    startBackgroundJobs();
     try {
       const seo = handleSeoFiles(request);
       if (seo) return seo;

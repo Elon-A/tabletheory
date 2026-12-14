@@ -8,7 +8,7 @@ const BASE = {
   live: "https://pay.pesapal.com/v3",
 } as const;
 
-type TokenCache = { token: string; expiresAt: number };
+type TokenCache = { token: string; expiresAt: number; owner: string };
 let tokenCache: TokenCache | null = null;
 
 function baseUrl(env: PesapalEnvironment) {
@@ -29,7 +29,9 @@ export async function getPesapalConfig() {
 }
 
 async function requestToken(consumerKey: string, consumerSecret: string, env: PesapalEnvironment) {
-  if (tokenCache && tokenCache.expiresAt > Date.now() + 30_000) {
+  // Token belongs to one key + environment; switching sandbox ↔ live or keys must not reuse it.
+  const owner = `${env}:${consumerKey}`;
+  if (tokenCache && tokenCache.owner === owner && tokenCache.expiresAt > Date.now() + 30_000) {
     return tokenCache.token;
   }
 
@@ -43,9 +45,10 @@ async function requestToken(consumerKey: string, consumerSecret: string, env: Pe
       consumer_key: consumerKey,
       consumer_secret: consumerSecret,
     }),
+    signal: AbortSignal.timeout(20_000),
   });
 
-  const json = (await res.json()) as {
+  const json = (await res.json().catch(() => ({}))) as {
     token?: string;
     expiryDate?: string;
     error?: { message?: string } | null;
@@ -61,6 +64,7 @@ async function requestToken(consumerKey: string, consumerSecret: string, env: Pe
 
   const expiryMs = json.expiryDate ? Date.parse(json.expiryDate) : Date.now() + 4 * 60_000;
   tokenCache = {
+    owner,
     token: json.token,
     expiresAt: Number.isFinite(expiryMs) ? expiryMs : Date.now() + 4 * 60_000,
   };

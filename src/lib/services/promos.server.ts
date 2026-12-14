@@ -104,8 +104,29 @@ export async function setPromotionActive(id: number, active: boolean) {
   });
 }
 
+/**
+ * Atomically reserve one use of a promo. Returns false if another checkout took the last use
+ * between validation and placement (prevents overshooting max_uses).
+ */
+export async function claimPromoUse(code: string): Promise<boolean> {
+  const res = await execute(
+    `UPDATE promotions SET uses = uses + 1
+     WHERE UPPER(code) = UPPER(:code) AND active = 1
+       AND (max_uses IS NULL OR uses < max_uses)`,
+    { code },
+  );
+  return Number(res.affectedRows ?? 0) > 0;
+}
+
+/** Give a promo use back (order could not be completed). */
+export async function releasePromoUse(code: string) {
+  await execute(
+    `UPDATE promotions SET uses = GREATEST(uses - 1, 0) WHERE UPPER(code) = UPPER(:code)`,
+    { code },
+  );
+}
+
+/** @deprecated use claimPromoUse */
 export async function incrementPromoUses(code: string) {
-  await execute(`UPDATE promotions SET uses = uses + 1 WHERE UPPER(code) = UPPER(:code)`, {
-    code,
-  });
+  await claimPromoUse(code);
 }

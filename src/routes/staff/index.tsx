@@ -1,4 +1,5 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { NewOrderAlerts } from "@/components/portal/new-order-alerts";
 import { useEffect, useState } from "react";
 import { PortalShell } from "@/components/portal/portal-shell";
 import {
@@ -239,6 +240,7 @@ function StaffOrders() {
     <PortalShell role="staff" title="Order desk">
       <div className="flex flex-col gap-4 mb-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <NewOrderAlerts onNew={() => void reload().catch(() => undefined)} />
           <p className="text-sm text-muted-foreground">
             Claim orders from the pool, keep adding notes, and see who owns each run.
           </p>

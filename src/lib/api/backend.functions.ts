@@ -656,6 +656,9 @@ export const saveSettings = createServerFn({ method: "POST" })
       emailMode: z.enum(["webhook", "sender", "log_only"]).optional(),
       emailWebhookUrl: z.string().max(500).optional(),
       senderApiToken: z.string().max(4096).optional(),
+      notifyTeamTelegram: z.boolean().optional(),
+      telegramBotToken: z.string().max(200).optional(),
+      telegramChatId: z.string().max(64).optional(),
       emailFrom: z.string().max(200).optional(),
       teamNotifyEmail: z.string().max(200).optional(),
       teamNotifyWhatsapp: z.string().max(40).optional(),
@@ -706,6 +709,9 @@ export const saveSettings = createServerFn({ method: "POST" })
       "emailMode",
       "emailWebhookUrl",
       "senderApiToken",
+      "notifyTeamTelegram",
+      "telegramBotToken",
+      "telegramChatId",
       "emailFrom",
       "teamNotifyEmail",
       "teamNotifyWhatsapp",
@@ -769,8 +775,8 @@ export const fetchNotifications = createServerFn({ method: "GET" }).handler(asyn
 export const testNotification = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
-      channel: z.enum(["whatsapp", "email"]),
-      recipient: z.string().min(3).max(200),
+      channel: z.enum(["whatsapp", "email", "telegram"]),
+      recipient: z.string().max(200),
     }),
   )
   .handler(async ({ data }) => {
@@ -800,6 +806,7 @@ export const saveMeal = createServerFn({ method: "POST" })
       allergens: z.array(z.string()),
       isPopular: z.boolean().optional(),
       available: z.boolean().optional(),
+      maxPlates: z.number().int().min(0).max(100000).nullable().optional(),
     }),
   )
   .handler(async ({ data }) => {

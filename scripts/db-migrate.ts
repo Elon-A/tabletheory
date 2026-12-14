@@ -581,6 +581,50 @@ async function main() {
     `ALTER TABLE orders ADD COLUMN delivery_fee DECIMAL(12, 2) NOT NULL DEFAULT 0`,
     "orders.delivery_fee",
   );
+  await tryQuery(
+    conn,
+    `ALTER TABLE orders ADD COLUMN customer_email VARCHAR(160) NULL`,
+    "orders.customer_email",
+  );
+  // Plate limits, refunds, order ratings, weekly plans
+  for (const [sql, label] of [
+    [`ALTER TABLE meals ADD COLUMN max_plates INT UNSIGNED NULL`, "meals.max_plates"],
+    [`ALTER TABLE orders ADD COLUMN refunded_at DATETIME NULL`, "orders.refunded_at"],
+    [`ALTER TABLE orders ADD COLUMN refund_note VARCHAR(255) NULL`, "orders.refund_note"],
+    [`ALTER TABLE orders ADD COLUMN meal_plan_id INT UNSIGNED NULL`, "orders.meal_plan_id"],
+    [`ALTER TABLE feedback ADD COLUMN order_id INT UNSIGNED NULL`, "feedback.order_id"],
+    [`ALTER TABLE feedback ADD UNIQUE KEY uq_feedback_order (order_id)`, "feedback.uq_feedback_order"],
+    [
+      `CREATE TABLE IF NOT EXISTS meal_plans (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        customer_id INT UNSIGNED NOT NULL,
+        weekdays VARCHAR(20) NOT NULL,
+        quantity INT UNSIGNED NOT NULL DEFAULT 1,
+        delivery_location_id INT UNSIGNED NOT NULL,
+        address_detail VARCHAR(255) NOT NULL,
+        payment_method ENUM('momo','cod') NOT NULL DEFAULT 'cod',
+        notes VARCHAR(255) NULL,
+        active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_meal_plans_customer (customer_id),
+        KEY idx_meal_plans_active (active)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+      "meal_plans",
+    ],
+    [
+      `CREATE TABLE IF NOT EXISTS meal_plan_runs (
+        plan_id INT UNSIGNED NOT NULL,
+        service_date DATE NOT NULL,
+        order_id INT UNSIGNED NULL,
+        note VARCHAR(255) NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (plan_id, service_date)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+      "meal_plan_runs",
+    ],
+  ] as const) {
+    await tryQuery(conn, sql, label);
+  }
 
   // Prefer .ug defaults when still on the old seeded .com addresses
   await tryQuery(

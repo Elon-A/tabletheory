@@ -46,6 +46,23 @@ function MyOrdersPage() {
           <h1 className="font-display text-3xl font-medium mt-1">Your orders</h1>
         </div>
 
+        {orders.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href="/?reorder=1"
+              className="rounded-full bg-foreground text-background text-center py-2.5 text-sm font-medium"
+            >
+              Order again
+            </a>
+            <Link
+              to="/account/plans"
+              className="rounded-full ring-1 ring-hairline text-center py-2.5 text-sm font-medium"
+            >
+              Weekly plan
+            </Link>
+          </div>
+        )}
+
         {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {!loading && orders.length === 0 && (
           <p className="text-sm text-muted-foreground">No orders yet. Reserve a plate from the menu.</p>
