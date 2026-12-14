@@ -839,7 +839,7 @@ export async function confirmFlutterwaveCheckout(input: {
   const paidCurrency = String(verified.currency ?? "")
     .trim()
     .toUpperCase();
-  if (paidCurrency && paidCurrency !== String(row.currency_code).toUpperCase()) {
+  if (!paidCurrency || paidCurrency !== String(row.currency_code).toUpperCase()) {
     throw new Error("Paid currency does not match the order.");
   }
 
@@ -905,7 +905,7 @@ export async function confirmPesapalCheckout(input: {
   const paidCurrency = String(verified.currency ?? "")
     .trim()
     .toUpperCase();
-  if (paidCurrency && paidCurrency !== String(row.currency_code).toUpperCase()) {
+  if (!paidCurrency || paidCurrency !== String(row.currency_code).toUpperCase()) {
     throw new Error("Paid currency does not match the order.");
   }
 

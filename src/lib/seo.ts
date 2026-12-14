@@ -3,7 +3,7 @@ import { posts } from "@/lib/posts";
 /** Public pages we want search engines to discover and consider for sitelinks. */
 export const PUBLIC_SITEMAP_PATHS: {
   path: string;
-  changefreq: "daily" | "weekly" | "monthly";
+  changefreq: "daily" | "weekly" | "monthly" | "yearly";
   priority: number;
   title: string;
 }[] = [
